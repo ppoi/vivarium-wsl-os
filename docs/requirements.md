@@ -1,8 +1,8 @@
-# 要件定義（ドラフト）
+# 要件定義
 
 Written for: このプロジェクトの要件を読む開発者とコーディングエージェント。
 
-> 状態: ドラフト。未決事項（第8章）は未確定。Ubuntu 26.04 LTS などの前提も確定していない。
+> 状態: 確定（2026-12-05）。未決事項（第8章）はなし。変更する場合は、[決定記録](decisions.md)に行を追加したうえで本文を更新する。
 
 ## 1. 目的
 
@@ -11,7 +11,7 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 
 ## 2. 利用の流れ（想定）
 
-1. 利用者がWindowsでWSLディストリビューションをimportする
+1. 利用者がWindowsで `vivarium` という名前のWSLディストリビューションをimportする
 2. ワークスペース用VHDXを作成し、ディストリビューション内の `/workspaces` にマウントする
 3. VSCodeからWSLへ接続し、`/workspaces` 配下にリポジトリをクローンする
 4. Reopen in Container でDevContainerを起動して作業する
@@ -21,7 +21,7 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 
 ### 対象
 
-- Ubuntu 26.04 LTS amd64 rootfsの生成
+- Ubuntu 最新LTS（決定時点: 26.04 LTS）amd64 rootfsの生成。対象のUbuntuは、作成時点の最新LTSとする
 - Docker CE一式、systemd、一般ユーザー、ワークスペース用マウント設定
 - 利用マニュアル
 - SBOM・チェックサム付きの成果物（GitHub Release）
@@ -33,35 +33,45 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 - 個別プロジェクトの言語SDK・ミドルウェア
 - ワークスペースの内容（業務データ、認証情報）の同梱
 - Windows端末への自動配布
+- コンテナ、イメージ、ボリュームの永続化（対象外。更新時に失われる）
+- Windows 側の補助スクリプト（初回リリースでは提供しない）
+- 社内プロキシの設定と社内CA証明書（イメージに含めない）
 
 ## 4. 機能要件
 
-- FR-01: Ubuntu 26.04 LTS、amd64のrootfs（tar.gz）を生成できる。
+- FR-01: Ubuntu 最新LTS（決定時点: 26.04 LTS）、amd64のrootfs（tar.gz）を生成できる。初期rootfsは、公式 Ubuntu Base OCI イメージ（`library/ubuntu`）を digest で固定して展開する。
 - FR-02: Docker公式APTリポジトリからDocker CE、CLI、containerd、Buildx、Compose pluginを導入し、Dockerサービスを自動起動する。
-- FR-03: `/etc/wsl.conf` でsystemdを有効化する。
-- FR-04: 一般ユーザーを既定ユーザーとし、`docker` グループに所属させる。
-- FR-05: 開発に必要な基本ツール（git、curl など）を導入する。一覧は未決事項で確定する。
-- FR-06: rootfsにはワークスペースを含めない。ワークスペース用VHDXを `/workspaces` にマウントするための設定と手順を提供する。
+- FR-03: systemdパッケージを導入し、`/etc/wsl.conf` でsystemdを有効化する。
+- FR-04: 一般ユーザー `vivarium`（UID/GID 1000）を既定ユーザーとし、`docker` グループに所属させる。`vivarium` は `sudo` をパスワードなし（NOPASSWD）で実行できる。UID/GID 1000 が既存ユーザーに割り当てられている場合は、その既存ユーザーを置き換える。置き換えの実装方式（改名か、削除と追加か）は実装時に検討する。
+- FR-05: 次の基本ツールを導入する。
+  - 通信と操作: `git`、`curl`、`ca-certificates`（HTTPS の証明書検証に必要）
+  - ネットワーク診断: `ip`（iproute2）、`ss`（iproute2）、`dig`（dnsutils）、`ping`（iputils-ping）、`openssl`
+  - 閲覧と権限: `less`、`sudo`
+  - ロケールとタイムゾーン: ロケール `C.UTF-8` と `ja_JP.UTF-8`、タイムゾーン `Asia/Tokyo`（`locales`、`tzdata`）
+  - SSH クライアント、テキストエディタは導入しない（SSH は不要、編集は VSCode を使うため）
+- FR-06: rootfsにはワークスペースを含めない。ワークスペース用VHDXを `/workspaces` にマウントするための設定と手順を提供する。VHDXは可変サイズとし、最大サイズは利用者が決める。マニュアルの既定値は10GBとする。ファイルシステムは ext4 とする。マウントは手動の手順とする（Windows 側で `wsl --mount <VHDX> --bare`、Linux 側で `mount /workspaces`）。`/etc/fstab` にはラベル指定と `nofail` を設定する。起動時の自動化は、最初のリリースでは行わない。
 - FR-07: 更新手順として、既存ディストリビューションのunregister、新rootfsのimport、VHDXの再マウントを行い、作業を継続できる手順を提供する。
 - FR-08: イメージ内に、バージョン、ビルド日時、ソースcommitを記録する。
-- FR-09: SBOMをSyftで生成する。
+- FR-09: SBOMをSyftで SPDX（JSON）形式で生成する。CycloneDX 形式は出力しない。
 - FR-10: 成果物のSHA-256チェックサムを生成する。
-- FR-11: GitHub Actionsを手動実行（`workflow_dispatch`）でき、入力したタグのcommitからビルドして、GitHub Releaseの下書きに成果物を添付する。
-- FR-12: 利用マニュアルを提供する。
+- FR-11: GitHub Actionsを手動実行（`workflow_dispatch`）でき、入力したタグのcommitからビルドして、GitHub Releaseの下書きに成果物を添付する。GitHub Releaseは最新3世代を保持し、それより古いものは人が削除する。削除しても、対応するGit タグは残す。
+- FR-12: 利用マニュアルを提供する。手順は既定名 `vivarium` を前提に書く。利用者が別の名前を使う場合は、利用者が読み替える旨を記載する。
+- FR-13: ワークスペース VHDX の保守作業をマニュアルに記載する。保守作業には、ディストリビューションの停止、ディスクのアンマウント、最大サイズの拡張（Windows 側は `diskpart` の `expand vdisk`、Linux 側は `resize2fs`）を含む。空き領域の回収は任意の保守作業とし、Linux 側の `fstrim` と、Windows 側の `diskpart`（`compact vdisk`）を基準とする。`Optimize-VHD` の手順は、実機で確認できないため記載しない。最大サイズの縮小は対象外とする。
 
 ## 5. 非機能要件
 
-- NFR-01 Security: APTの署名検証とTLS検証を無効化しない。秘密情報をイメージやリポジトリに含めない。ワークフローのトークン権限は必要最小限にする。
-- NFR-02 Traceability: ベースイメージはdigestで固定する。成果物からcommit、ワークフロー実行、入力条件を追跡できる。
-- NFR-03 Recovery: 直前の版を再importできる。ワークスペースはrootfsから分離する。
+- NFR-01 Security: APTの署名検証とTLS検証を無効化しない。秘密情報をイメージやリポジトリに含めない。ワークフローのトークン権限は必要最小限にする。`docker` グループへの所属と、`vivarium` の NOPASSWD の `sudo` は、どちらも root 相当の権限となる。マニュアルで利用者に伝える。
+- NFR-02 Traceability: ベースイメージはdigestで固定する。成果物からcommit、ワークフロー実行、入力条件を追跡できる。配布物のバイト単位の再現性は求めない。代わりに、導入したパッケージの一覧（SBOM・ビルドのメタデータ）で内容を追跡できるようにする。
+- NFR-03 Recovery: 直前の版を再importできる。ワークスペースはrootfsから分離する。コンテナ、イメージ、ボリュームはrootfs内（`/var/lib/docker`）に置かれ、更新時に失われる。永続化が必要なデータは `/workspaces` 配下にバインドマウントして保持する。
 - NFR-04 Simplicity: 小規模チームが手動運用で回せる構成にする。定期ビルドは行わない。
-- NFR-05 Size: 圧縮後サイズの目標は未決事項で定める。
+- NFR-05 Size: 圧縮後サイズの目標は300MB以下とする。
 - NFR-06 Verification: PRではShellCheckなどの静的検査を自動実行する。WSL実機での受入試験は手動で行い、リリース前に記録する。
 
 ## 6. 成果物
 
 - 命名: `vivarium-wsl-<version>-ubuntu-26.04-amd64.tar.gz`
 - 付随ファイル（同じ名前の接頭辞）: `.sha256`、`.spdx.json`（SBOM）
+- 圧縮: `gzip -n`（ファイル名と時刻を書き込まない）を既定レベル（6）で使う。サイズの計測と配布物で同じ設定とする。
 
 ## 7. 受入条件（リリース前、Windows/WSLで手動実施）
 
@@ -73,17 +83,13 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 - `wsl --shutdown` の後に再起動して、上記が再現する。
 - ワークスペースのデータが、VHDXの再マウント後も残っている。
 - unregister → import → VHDX再マウントの後も、ワークスペースのデータが残っている。
-- SHA-256が一致する。SBOMが生成されている。
+- FR-05 の各コマンド（`ip`、`ss`、`dig`、`ping`、`curl`、`openssl`、`git`、`less`、`sudo`）が実行できる。
+- ロケール `C.UTF-8` と `ja_JP.UTF-8` が使える。`Asia/Tokyo` のタイムゾーンで時刻が表示される。
+- 一般ユーザー `vivarium`（UID/GID 1000）が存在し、`sudo` をパスワードなしで実行できる。`docker` グループに所属し、`sudo` なしで `docker` を実行できる。
+- ワークスペース用 VHDX（ext4、ラベル指定）が `/workspaces` にマウントでき、所有者が `vivarium` である。
+- 圧縮後サイズが300MB以下である（NFR-05）。
+- SBOM（SPDX JSON）が生成されている。成果物の SHA-256 が一致する。
 
 ## 8. 未決事項
 
-- Ubuntuのバージョン（26.04 LTS を採用するかを含む）
-- ディストリビューション名、既定ユーザー名、UID/GID
-- ベースイメージの取得方法（公式Ubuntu Base OCIイメージのdigest固定、またはUbuntu公式のWSL用rootfs）
-- 基本ツールの一覧
-- ワークスペースVHDXの仕様（容量、ファイルシステム、マウント方法、起動時の自動化の有無）
-- `/var/lib/docker`（イメージやボリューム）の保存先。rootfs内に置くと更新時に消える
-- 利用者向けのWindows側補助スクリプト（PowerShell）を提供するか
-- SBOMの形式（SPDX JSON か CycloneDX）
-- Releaseの保持世代数
-- 社内プロキシや社内CA証明書をイメージに含める必要があるか
+- なし
