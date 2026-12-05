@@ -6,8 +6,12 @@
     // "PATH": "/home/vscode/.venvs/agent/bin:${PATH}"
   },
   "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {},
     "./features/claudecode": {},
     "./features/configure": {}
+  },
+  "remoteEnv": {
+    "GH_TOKEN": "${localEnv:GH_TOKEN_VIVARIUM_WSL_OS}"
   },
   "customizations": {
     "vscode": {
