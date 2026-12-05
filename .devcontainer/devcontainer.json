@@ -1,0 +1,25 @@
+{
+  "name": "vivarium/wsl-os",
+  "image": "ghcr.io/ppoi/devcontainer-images/base:latest",
+  "remoteUser": "vscode",
+  "containerEnv": {
+    // "PATH": "/home/vscode/.venvs/agent/bin:${PATH}"
+  },
+  "features": {
+    "./features/claudecode": {},
+    "./features/configure": {}
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "anthropic.claude-code",
+        "redhat.vscode-yaml"
+      ],
+      "settings": {
+        "files.encoding": "utf8",
+        "files.eol": "\r\n",
+        "editor.useTabStops": false
+      }
+    }
+  }
+}

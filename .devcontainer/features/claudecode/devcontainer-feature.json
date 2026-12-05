@@ -1,0 +1,25 @@
+{
+  "id": "claudecode",
+  "version": "1.0.0",
+  "options": {
+    "uvVersion": {
+      "type": "string",
+      "default": "0.13.13",
+      "description": "Exact uv release to install"
+    },
+    "uvChecksum": {
+      "type": "string",
+      "default": "f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9",
+      "description": "Exact uv release to install"
+    },
+    "pythonVersion": {
+      "type": "string",
+      "default": "3.15",
+      "description": "Single source of truth for the DevContainer Python version"
+    }
+  },
+  "containerEnv": {
+    "UV_PYTHON_PREFERENCE": "only-managed",
+    "UV_NO_MODIFY_PATH": "1"
+  }
+}
