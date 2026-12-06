@@ -45,7 +45,7 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 - FR-04: 一般ユーザー `vivarium`（UID/GID 1000）を既定ユーザーとし、`docker` グループに所属させる。`vivarium` は `sudo` をパスワードなし（NOPASSWD）で実行できる。UID/GID 1000 が既存ユーザーに割り当てられている場合は、その既存ユーザーを置き換える。置き換えの実装方式（改名か、削除と追加か）は実装時に検討する。
 - FR-05: 次の基本ツールを導入する。
   - 通信と操作: `git`、`curl`、`ca-certificates`（HTTPS の証明書検証に必要）
-  - ネットワーク診断: `ip`（iproute2）、`ss`（iproute2）、`dig`（dnsutils）、`ping`（iputils-ping）、`openssl`
+  - ネットワーク診断: `ip`（iproute2）、`ss`（iproute2）、`dig`（bind9-dnsutils）、`ping`（iputils-ping）、`openssl`
   - 閲覧と権限: `less`、`sudo`
   - ロケールとタイムゾーン: ロケール `C.UTF-8` と `ja_JP.UTF-8`、タイムゾーン `Asia/Tokyo`（`locales`、`tzdata`）
   - SSH クライアント、テキストエディタは導入しない（SSH は不要、編集は VSCode を使うため）
