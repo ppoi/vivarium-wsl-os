@@ -16,6 +16,7 @@ setup() {
   write_script "${BUILD_TOOLS_INSTALL_DIR}/shellcheck" 'echo "version: 0.12.0"'
   write_script "${BUILD_TOOLS_INSTALL_DIR}/actionlint" 'echo "1.7.12"'
   write_script "${BUILD_TOOLS_INSTALL_DIR}/jq" 'echo "jq-1.8.2"'
+  write_script "${BUILD_TOOLS_INSTALL_DIR}/gitleaks" 'echo "8.30.1"'
   write_script "${BUILD_TOOLS_BATS_PREFIX}/bin/bats" 'echo "Bats 1.14.0"'
 
   # Default fake curl: records the call and fails, so any download is detected.
@@ -42,6 +43,7 @@ write_script() {
   [[ "$output" == *"shellcheck 0.12.0 is already installed"* ]]
   [[ "$output" == *"actionlint 1.7.12 is already installed"* ]]
   [[ "$output" == *"jq 1.8.2 is already installed"* ]]
+  [[ "$output" == *"gitleaks 8.30.1 is already installed"* ]]
   [[ "$output" == *"bats 1.14.0 is already installed"* ]]
   [ ! -e "${TEST_ROOT}/curl.log" ]
   [ -L "${BUILD_TOOLS_INSTALL_DIR}/bats" ]

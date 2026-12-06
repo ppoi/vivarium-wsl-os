@@ -32,6 +32,11 @@ ACTIONLINT_SHA256="8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a
 ACTIONLINT_URL="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
 ACTIONLINT_MEMBER="actionlint"
 
+GITLEAKS_VERSION="8.30.1"
+GITLEAKS_SHA256="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+GITLEAKS_URL="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+GITLEAKS_MEMBER="gitleaks"
+
 # jq is published as a single binary (no archive). Its SHA-256 is listed in the release's
 # sha256sum.txt and matches the asset digest shown on the release page.
 JQ_VERSION="1.8.2"
@@ -73,6 +78,10 @@ detect_shellcheck() {
 
 detect_actionlint() {
   "$1" --version 2>/dev/null | head -n 1
+}
+
+detect_gitleaks() {
+  "$1" version 2>/dev/null | head -n 1
 }
 
 detect_bats() {
@@ -199,6 +208,7 @@ main() {
   install_tool syft "$SYFT_VERSION" "$SYFT_SHA256" "$SYFT_URL" "$SYFT_MEMBER" detect_syft
   install_tool shellcheck "$SHELLCHECK_VERSION" "$SHELLCHECK_SHA256" "$SHELLCHECK_URL" "$SHELLCHECK_MEMBER" detect_shellcheck
   install_tool actionlint "$ACTIONLINT_VERSION" "$ACTIONLINT_SHA256" "$ACTIONLINT_URL" "$ACTIONLINT_MEMBER" detect_actionlint
+  install_tool gitleaks "$GITLEAKS_VERSION" "$GITLEAKS_SHA256" "$GITLEAKS_URL" "$GITLEAKS_MEMBER" detect_gitleaks
   install_binary jq "$JQ_VERSION" "$JQ_SHA256" "$JQ_URL" detect_jq
   install_bats
 

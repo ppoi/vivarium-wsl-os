@@ -1,0 +1,117 @@
+#!/usr/bin/env bats
+# Tests for scripts/verify-rootfs.sh. The chroot checks and extraction need a packaged build and
+# root, so they are covered by a real run; here the file-level checks and the secret scan are
+# tested offline. The secret-scan tests need gitleaks on PATH (installed by build-tools).
+
+VERIFY_SH="${BATS_TEST_DIRNAME}/../scripts/verify-rootfs.sh"
+
+setup() {
+  TEST_ROOT="$(mktemp -d)"
+  ROOTFS="${TEST_ROOT}/rootfs"
+  mkdir -p "${ROOTFS}/etc/sudoers.d"
+}
+
+teardown() {
+  rm -rf "$TEST_ROOT"
+}
+
+@test "check_sudoers_file accepts the exact rule with mode 0440 and rejects a wrong mode" {
+  printf 'vivarium ALL=(ALL) NOPASSWD:ALL\n' > "${ROOTFS}/etc/sudoers.d/vivarium"
+  chmod 0440 "${ROOTFS}/etc/sudoers.d/vivarium"
+  run bash -c "source '${VERIFY_SH}'; check_sudoers_file '${ROOTFS}'"
+  [ "$status" -eq 0 ]
+
+  chmod 0644 "${ROOTFS}/etc/sudoers.d/vivarium"
+  run bash -c "source '${VERIFY_SH}'; check_sudoers_file '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"mode is not 0440"* ]]
+}
+
+@test "check_wsl_conf requires systemd and the vivarium default user" {
+  printf '[boot]\nsystemd=true\n\n[user]\ndefault=vivarium\n' > "${ROOTFS}/etc/wsl.conf"
+  run bash -c "source '${VERIFY_SH}'; check_wsl_conf '${ROOTFS}'"
+  [ "$status" -eq 0 ]
+
+  printf '[boot]\nsystemd=true\n' > "${ROOTFS}/etc/wsl.conf"
+  run bash -c "source '${VERIFY_SH}'; check_wsl_conf '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no [user] section"* ]]
+}
+
+@test "check_machine_id_empty passes only for an empty file" {
+  : > "${ROOTFS}/etc/machine-id"
+  run bash -c "source '${VERIFY_SH}'; check_machine_id_empty '${ROOTFS}'"
+  [ "$status" -eq 0 ]
+
+  echo 0123 > "${ROOTFS}/etc/machine-id"
+  run bash -c "source '${VERIFY_SH}'; check_machine_id_empty '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+}
+
+@test "check_release_file compares BUILD_ID and VERSION" {
+  printf 'VERSION=0.1.0\nBUILD_ID=0.1.0-20261207T120000Z\n' > "${ROOTFS}/etc/vivarium-release"
+  run bash -c "source '${VERIFY_SH}'; check_release_file '${ROOTFS}' 0.1.0-20261207T120000Z 0.1.0"
+  [ "$status" -eq 0 ]
+
+  run bash -c "source '${VERIFY_SH}'; check_release_file '${ROOTFS}' 0.1.0-20261208T000000Z 0.1.0"
+  [ "$status" -ne 0 ]
+}
+
+@test "check_session_packages requires both packages installed in dpkg status" {
+  mkdir -p "${ROOTFS}/var/lib/dpkg"
+  printf 'Package: libpam-systemd\nStatus: install ok installed\n\nPackage: dbus-user-session\nStatus: install ok installed\n' \
+    > "${ROOTFS}/var/lib/dpkg/status"
+  run bash -c "source '${VERIFY_SH}'; check_session_packages '${ROOTFS}'"
+  [ "$status" -eq 0 ]
+
+  printf 'Package: libpam-systemd\nStatus: install ok installed\n' > "${ROOTFS}/var/lib/dpkg/status"
+  run bash -c "source '${VERIFY_SH}'; check_session_packages '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"dbus-user-session is not installed"* ]]
+}
+
+@test "check_pam_systemd requires pam_systemd in a session config" {
+  mkdir -p "${ROOTFS}/etc/pam.d"
+  echo 'session optional pam_systemd.so' > "${ROOTFS}/etc/pam.d/common-session"
+  run bash -c "source '${VERIFY_SH}'; check_pam_systemd '${ROOTFS}'"
+  [ "$status" -eq 0 ]
+
+  rm -f "${ROOTFS}/etc/pam.d/common-session"
+  run bash -c "source '${VERIFY_SH}'; check_pam_systemd '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+}
+
+@test "check_root_mode requires mode 0755 on the rootfs root" {
+  chmod 0755 "$ROOTFS"
+  run bash -c "source '${VERIFY_SH}'; check_root_mode '${ROOTFS}'"
+  [ "$status" -eq 0 ]
+
+  chmod 0700 "$ROOTFS"
+  run bash -c "source '${VERIFY_SH}'; check_root_mode '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"expected 755"* ]]
+}
+
+@test "scan_secrets passes a clean tree" {
+  mkdir -p "${TEST_ROOT}/clean"
+  echo 'nothing to see here' > "${TEST_ROOT}/clean/readme.txt"
+  run bash -c "source '${VERIFY_SH}'; TMP='${TEST_ROOT}'; scan_secrets '${TEST_ROOT}/clean'"
+  [ "$status" -eq 0 ]
+}
+
+@test "scan_secrets fails a tree that contains a secret" {
+  mkdir -p "${TEST_ROOT}/dirty"
+  printf 'aws_secret_access_key = "wJalrXUtnFEMIK7MDENGbPxRfiCYzaZ9Q3nX8Lpd"\n' > "${TEST_ROOT}/dirty/creds.txt"
+  run bash -c "source '${VERIFY_SH}'; TMP='${TEST_ROOT}'; scan_secrets '${TEST_ROOT}/dirty'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"gitleaks reported findings"* ]]
+}
+
+@test "the script refuses to run without root" {
+  [ "$(id -u)" -ne 0 ] || skip "run as a non-root user"
+  mkdir -p "${TEST_ROOT}/build"
+  echo '{"version":"0.1.0"}' > "${TEST_ROOT}/build/build-metadata.json"
+  run bash "$VERIFY_SH" "${TEST_ROOT}/build"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"must run as root"* ]]
+}

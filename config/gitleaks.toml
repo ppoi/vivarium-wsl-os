@@ -1,0 +1,10 @@
+title = "vivarium rootfs secret scan"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Perl API documentation line in the Ubuntu base image (false positive for generic-api-key)"
+condition = "AND"
+paths = ['''usr/lib/x86_64-linux-gnu/perl/5\.40\.1/CORE/cop\.h$''']
+regexes = ['''=for apidoc Amnh\|\|COPHH_KEY_UTF8''']
