@@ -73,6 +73,10 @@ Written for: このリポジトリの開発者と、作業するコーディン�
 | 2026-12-07 | 秘密情報の検査は gitleaks 8.30.1 で行う。build-tools に固定し、Release のチェックサムで検証する | 単体のバイナリで、ディレクトリを直接スキャンできる。CI と DevContainer で同じ手順にできるため |
 | 2026-12-07 | gitleaks の誤検出（Ubuntu の Perl の API ドキュメント `CORE/cop.h` の1行、`generic-api-key`）は、パスと行の内容の両方が一致するときに限り許可する（`config/gitleaks.toml`） | 基本イメージ由来の誤検出のため。許可の範囲を最小にし、他の検出を隠さないため。許可の動作は、別の行と仮の秘密情報で確認済み |
 | 2026-12-07 | 段階 3 の検証（`scripts/verify-rootfs.sh`）は、要件 §7 のうち自動化できる項目を確認する。構築物は変更せず、一時ディレクトリで行う | 成果物の受入を、手動の前に自動で確認するため |
+| 2026-12-07 | リリースは手動の GitHub Actions（`workflow_dispatch`）で行い、入力はタグ（`X.Y.Z`）と `dry_run`（既定 true）とする。`dry_run` が false のときだけ Draft Release を作成する。公開はしない | 誤って公開しないため。公開は、WSL の受入の後に人が行うため（#15） |
+| 2026-12-07 | タグは `main` 上のコミットを指すものだけを受け付ける（`scripts/validate-release-tag.sh`） | 未レビューの変更からリリースを作らないため。`v` 付きのタグは受け付けない |
+| 2026-12-07 | 成果物のバージョンは、タグ（ビルド識別子の先頭）から取る | 版ごとに成果物名を揃えるため。固定値の 0.1.0 は、ローカルの既定値としてのみ使う |
+| 2026-12-07 | リリースの Action は commit SHA で固定する（`actions/checkout` v7.0.1、`actions/upload-artifact` v7.0.2、`actions/download-artifact` v7.0.0）。権限は必要なジョブのみ `contents: write` | サプライチェーンの攻撃を防ぎ、権限を最小限にするため |
 | 2026-12-07 | `jq` 1.8.2 を build-tools に追加する（単体バイナリの取得。SHA-256 は Release の `sha256sum.txt` と一致を確認して固定） | rootfs の取得でマニフェストを解析するため。Debian の apt には jq を使わない（固定版で検証するため） |
 
 ## 計測結果（2026-12-05）
