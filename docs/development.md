@@ -15,7 +15,7 @@ Written for: このリポジトリで開発するエンジニアと、作業す�
   - `ghcr.io/devcontainers/features/github-cli:1`（`gh` CLI）
   - `./features/claudecode`（Claude Code、uv、Python のエージェント用環境）
   - `./features/configure`
-  - `./features/build-tools`（Syft 1.57.2、ShellCheck 0.12.0、actionlint 1.7.12、bats 1.14.0。固定バージョンと検証値で導入）
+  - `./features/build-tools`（Syft 1.57.2、ShellCheck 0.12.0、actionlint 1.7.12、jq 1.8.2、bats 1.14.0。固定バージョンと検証値で導入）
 - `capAdd`: `SYS_ADMIN`（`build-tools` で付与。ローカルで rootfs を構築するため。リポジトリ専用の DevContainer であることが前提）
 - `remoteEnv`: 環境変数 `GH_TOKEN` を、ホスト側の `GH_TOKEN_VIVARIUM_WSL_OS` から受け取る
 - VSCode 拡張: Claude Code、YAML、ShellCheck、GitHub Actions、GitHub Pull Requests and Issues

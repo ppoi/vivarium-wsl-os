@@ -32,6 +32,12 @@ ACTIONLINT_SHA256="8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a
 ACTIONLINT_URL="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
 ACTIONLINT_MEMBER="actionlint"
 
+# jq is published as a single binary (no archive). Its SHA-256 is listed in the release's
+# sha256sum.txt and matches the asset digest shown on the release page.
+JQ_VERSION="1.8.2"
+JQ_SHA256="b1c22172dd303f3be49e935aa56aa48a8b7a46e0bc838b4997d3bb451495870f"
+JQ_URL="https://github.com/jqlang/jq/releases/download/jq-${JQ_VERSION}/jq-linux-amd64"
+
 # bats-core has no release assets or checksum file. It is fetched by its tag's commit
 # SHA (v1.14.0 -> eb7f42f8d608ac693d7a4b67474f6714ea68cfc5) and the commit is verified.
 BATS_VERSION="1.14.0"
@@ -73,6 +79,10 @@ detect_bats() {
   "$1" --version 2>/dev/null | awk '{print $2; exit}'
 }
 
+detect_jq() {
+  "$1" --version 2>/dev/null | sed -n 's/^jq-//p' | head -n 1
+}
+
 # install_tool <name> <version> <sha256> <url> <archive member> <detect function>
 install_tool() {
   local name="$1" version="$2" sha256="$3" url="$4" member="$5" detect="$6"
@@ -102,6 +112,41 @@ install_tool() {
 
   tar -xzf "${tmp}/archive.tar.gz" -C "$tmp" "$member"
   install -m 0755 "${tmp}/${member}" "$target"
+
+  current="$("$detect" "$target" || true)"
+  [[ "$current" == "$version" ]] || die "${name} reports '${current}' after install; expected ${version}"
+  log "installed ${name} ${version} to ${target}"
+}
+
+# install_binary <name> <version> <sha256> <url> <detect function>
+# For tools published as a single executable (no archive).
+install_binary() {
+  local name="$1" version="$2" sha256="$3" url="$4" detect="$5"
+  local target="${INSTALL_DIR}/${name}"
+  local current=""
+
+  if [[ -x "$target" ]]; then
+    current="$("$detect" "$target" || true)"
+  fi
+  if [[ "$current" == "$version" ]]; then
+    log "${name} ${version} is already installed"
+    return 0
+  fi
+
+  local tmp
+  tmp="$(mktemp -d)"
+  # shellcheck disable=SC2064
+  trap "rm -rf '${tmp}'" RETURN
+
+  log "downloading ${name} ${version}"
+  curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+    --output "${tmp}/${name}" "$url"
+
+  if ! printf '%s  %s\n' "$sha256" "${tmp}/${name}" | sha256sum --check --status; then
+    die "SHA-256 mismatch for ${name} ${version}; nothing was installed"
+  fi
+
+  install -m 0755 "${tmp}/${name}" "$target"
 
   current="$("$detect" "$target" || true)"
   [[ "$current" == "$version" ]] || die "${name} reports '${current}' after install; expected ${version}"
@@ -154,6 +199,7 @@ main() {
   install_tool syft "$SYFT_VERSION" "$SYFT_SHA256" "$SYFT_URL" "$SYFT_MEMBER" detect_syft
   install_tool shellcheck "$SHELLCHECK_VERSION" "$SHELLCHECK_SHA256" "$SHELLCHECK_URL" "$SHELLCHECK_MEMBER" detect_shellcheck
   install_tool actionlint "$ACTIONLINT_VERSION" "$ACTIONLINT_SHA256" "$ACTIONLINT_URL" "$ACTIONLINT_MEMBER" detect_actionlint
+  install_binary jq "$JQ_VERSION" "$JQ_SHA256" "$JQ_URL" detect_jq
   install_bats
 
   log "done"
