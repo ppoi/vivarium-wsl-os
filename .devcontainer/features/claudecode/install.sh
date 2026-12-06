@@ -20,8 +20,9 @@ UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-${TARGET_USER_HOME}/.local/share
 PYTHON_VERSION="${PYTHONVERSION:-3.15}"
 
 # Temporary Directory
-TMP_DIR="$(runuser -u ${TARGET_USER} -- mktemp -d)"
+TMP_DIR="$(runuser -u "${TARGET_USER}" -- mktemp -d)"
 
+# shellcheck source=/dev/null
 source /usr/local/share/entrypoint.mod/functions
 
 
@@ -38,8 +39,8 @@ echo "----------"
 # Claude Code
 echo "Install Claude Code CLI"
 CLAUDE_INSTALLER="${TMP_DIR}/claude-install.sh"
-curl -fsSL https://claude.ai/install.sh --output "${TMP_DIR}/claude-install.sh"
-runuser -u "${TARGET_USER}" -- bash "${TMP_DIR}/claude-install.sh"
+curl -fsSL https://claude.ai/install.sh --output "${CLAUDE_INSTALLER}"
+runuser -u "${TARGET_USER}" -- bash "${CLAUDE_INSTALLER}"
 rm -rf "${TARGET_USER_HOME}/.claude"
 cp ./claudecode-store.sh "${ENTRYPOINT_DROPIN_DIR}"
 echo "Done!"
