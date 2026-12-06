@@ -3,9 +3,6 @@
   "version": "1.0.0",
   "options": {
   },
-  "mounts": [
-    {"source": "/var/run/docker.sock", "target": "/var/run/docker-host.sock", "type": "bind"}
-  ],
   "capAdd": ["AUDIT_WRITE", "NET_RAW"],
   "containerEnv": {
     "TZ": "Asia/Tokyo"
