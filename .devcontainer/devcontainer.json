@@ -18,7 +18,10 @@
     "vscode": {
       "extensions": [
         "anthropic.claude-code",
-        "redhat.vscode-yaml"
+        "redhat.vscode-yaml",
+        "timonwong.shellcheck",
+        "github.vscode-github-actions",
+        "GitHub.vscode-pull-request-github"
       ],
       "settings": {
         "files.encoding": "utf8",

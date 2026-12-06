@@ -1,0 +1,8 @@
+{
+  "[shellscript]": {
+    "files.eol": "\n"
+  },
+  "[yaml]": {
+    "files.eol": "\n"
+  }
+}
