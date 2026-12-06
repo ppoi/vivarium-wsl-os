@@ -15,6 +15,14 @@ teardown() {
   rm -rf "$TEST_ROOT"
 }
 
+@test "the package list includes the systemd user-session packages" {
+  # --no-install-recommends is used, so these must be listed explicitly.
+  run bash -c "source '${CONFIGURE_SH}'; printf '%s\n' \"\${PACKAGES[@]}\""
+  [ "$status" -eq 0 ]
+  grep -qx 'libpam-systemd' <<<"$output"
+  grep -qx 'dbus-user-session' <<<"$output"
+}
+
 @test "write_wsl_conf enables systemd under [boot]" {
   run bash -c "source '${CONFIGURE_SH}'; write_wsl_conf '${ROOTFS}'"
   [ "$status" -eq 0 ]

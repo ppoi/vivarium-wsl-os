@@ -180,6 +180,10 @@ main() {
     rm -f -- "$blob"
   done
 
+  # The layer's "./" entry can carry mode 0700, which would make / unreadable to non-root users
+  # once the archive is imported into WSL. The root of a Linux filesystem is 0755.
+  chmod 0755 "$rootfs"
+
   grep -qx 'ID=ubuntu' "${rootfs}/etc/os-release" || die "rootfs is not Ubuntu"
   grep -qx 'VERSION_CODENAME=resolute' "${rootfs}/etc/os-release" || die "rootfs is not Ubuntu 26.04 (resolute)"
 

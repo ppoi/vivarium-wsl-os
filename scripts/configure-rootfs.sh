@@ -13,7 +13,7 @@
 set -Eeuo pipefail
 
 PACKAGES=(
-  systemd systemd-sysv sudo locales tzdata ca-certificates
+  systemd systemd-sysv libpam-systemd dbus-user-session sudo locales tzdata ca-certificates
   git curl less iproute2 bind9-dnsutils iputils-ping openssl
 )
 
