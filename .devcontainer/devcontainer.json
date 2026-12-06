@@ -8,7 +8,8 @@
   "features": {
     "ghcr.io/devcontainers/features/github-cli:1": {},
     "./features/claudecode": {},
-    "./features/configure": {}
+    "./features/configure": {},
+    "./features/build-tools": {}
   },
   "remoteEnv": {
     "GH_TOKEN": "${localEnv:GH_TOKEN_VIVARIUM_WSL_OS}"

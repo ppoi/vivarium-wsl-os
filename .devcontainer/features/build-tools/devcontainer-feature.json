@@ -1,0 +1,9 @@
+{
+  "id": "build-tools",
+  "version": "1.0.0",
+  "name": "Build and test tools",
+  "description": "Pinned Syft, ShellCheck and actionlint, installed from GitHub Release archives with SHA-256 verification. Also used by CI.",
+  "options": {
+  },
+  "capAdd": ["SYS_ADMIN"]
+}
