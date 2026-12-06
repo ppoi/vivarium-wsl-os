@@ -10,6 +10,7 @@ Windows 上で VSCode と Dev Containers による開発を行うため、Docker
 - [開発プロセス](docs/development-process.md)
 - [開発スタートアップガイド](docs/getting-started.md): リポジトリのクローンから DevContainer の起動まで
 - [開発ガイド](docs/development.md)
+- [リリース手順](docs/release.md)
 - [決定記録](docs/decisions.md)
 - [エージェントの作業ルール](AGENTS.md)
 
