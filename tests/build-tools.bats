@@ -15,6 +15,7 @@ setup() {
   write_script "${BUILD_TOOLS_INSTALL_DIR}/syft" 'echo "Version:       1.57.2"'
   write_script "${BUILD_TOOLS_INSTALL_DIR}/shellcheck" 'echo "version: 0.12.0"'
   write_script "${BUILD_TOOLS_INSTALL_DIR}/actionlint" 'echo "1.7.12"'
+  write_script "${BUILD_TOOLS_INSTALL_DIR}/jq" 'echo "jq-1.8.2"'
   write_script "${BUILD_TOOLS_BATS_PREFIX}/bin/bats" 'echo "Bats 1.14.0"'
 
   # Default fake curl: records the call and fails, so any download is detected.
@@ -40,6 +41,7 @@ write_script() {
   [[ "$output" == *"syft 1.57.2 is already installed"* ]]
   [[ "$output" == *"shellcheck 0.12.0 is already installed"* ]]
   [[ "$output" == *"actionlint 1.7.12 is already installed"* ]]
+  [[ "$output" == *"jq 1.8.2 is already installed"* ]]
   [[ "$output" == *"bats 1.14.0 is already installed"* ]]
   [ ! -e "${TEST_ROOT}/curl.log" ]
   [ -L "${BUILD_TOOLS_INSTALL_DIR}/bats" ]
@@ -60,6 +62,23 @@ printf "not the pinned archive" > "$out"'
   [ "$status" -eq 1 ]
   [[ "$output" == *"SHA-256 mismatch for syft"* ]]
   [ ! -e "${BUILD_TOOLS_INSTALL_DIR}/syft" ]
+}
+
+@test "jq SHA-256 mismatch: nothing is installed" {
+  rm -f "${BUILD_TOOLS_INSTALL_DIR}/jq"
+  # The binary is not an archive, so the fake curl writes the file directly.
+  write_script "${FAKE_BIN}/curl" '
+out=""
+while [ $# -gt 0 ]; do
+  case "$1" in --output) out="$2"; shift 2 ;; *) shift ;; esac
+done
+printf "not the pinned binary" > "$out"'
+
+  run bash "$INSTALL_SH"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"SHA-256 mismatch for jq"* ]]
+  [ ! -e "${BUILD_TOOLS_INSTALL_DIR}/jq" ]
 }
 
 @test "bats commit mismatch: nothing is installed and no link is created" {
