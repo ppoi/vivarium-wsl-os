@@ -51,3 +51,17 @@ Written for: このリポジトリで作業するコーディングエージェ�
 
 - 実装によって仕様や手順が変わった場合は、同じPRで関連する文書を更新する。
 - 決定事項は、`docs/decisions.md` に日付と理由を記録する（同ファイルは作成後に参照する）。
+
+## 8. 検査コマンド
+
+PR を作成する前に、次をすべて成功させる。PR の CI と同じ検査である（詳細は [docs/development.md](docs/development.md) の「3. ローカル検査」）。
+
+```bash
+git ls-files -z '*.sh' | xargs -0 -r -n1 bash -n
+git ls-files -z '*.sh' | xargs -0 -r shellcheck --external-sources
+actionlint
+bats tests/
+```
+
+- 検査対象は git の管理下にあるファイル。新規ファイルは `git add` してから検査する。
+- いずれかが失敗した場合は、原因を直してから再実行する。検査を無効化したり、対象から外したりしない。

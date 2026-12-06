@@ -2,7 +2,7 @@
 
 Written for: このリポジトリで開発するエンジニアと、作業するコーディングエージェント。
 
-> 状態: ドラフト。ローカル検査とテストツールは、実装が始まった時点で追記します。
+> 状態: ローカル検査を記載済み。テストツールは追加の都度、このファイルを更新します。
 
 開発を始めるまでの手順は [getting-started.md](getting-started.md) を参照してください。開発の流れは [development-process.md](development-process.md) を参照してください。
 
@@ -15,8 +15,11 @@ Written for: このリポジトリで開発するエンジニアと、作業す�
   - `ghcr.io/devcontainers/features/github-cli:1`（`gh` CLI）
   - `./features/claudecode`（Claude Code、uv、Python のエージェント用環境）
   - `./features/configure`
+  - `./features/build-tools`（Syft 1.57.2、ShellCheck 0.12.0、actionlint 1.7.12、bats 1.14.0。固定バージョンと検証値で導入）
+- `capAdd`: `SYS_ADMIN`（`build-tools` で付与。ローカルで rootfs を構築するため。リポジトリ専用の DevContainer であることが前提）
 - `remoteEnv`: 環境変数 `GH_TOKEN` を、ホスト側の `GH_TOKEN_VIVARIUM_WSL_OS` から受け取る
-- VSCode 拡張: Claude Code、YAML
+- VSCode 拡張: Claude Code、YAML、ShellCheck、GitHub Actions、GitHub Pull Requests and Issues
+- 改行コード: 既定は CRLF。シェルスクリプトと YAML は、`.vscode/settings.json` で LF を指定する
 
 ## 2. ツールの追加
 
@@ -29,13 +32,30 @@ Written for: このリポジトリで開発するエンジニアと、作業す�
 
 ## 3. ローカル検査
 
-未決です。実装が始まったら、次を追記します。
+PR を作成する前に、次のコマンドをすべて成功させます。PR の CI（`.github/workflows/pr-check.yml`）と同じ検査です。
 
-- 実行するコマンド（静的検査、テスト）
-- 各コマンドの前提となるツール
-- CI との対応関係
+前提: DevContainer で、`build-tools` が導入済みであること（`shellcheck`、`actionlint`、`bats` が PATH にある）。
+
+```bash
+git ls-files -z '*.sh' | xargs -0 -r -n1 bash -n
+git ls-files -z '*.sh' | xargs -0 -r shellcheck --external-sources
+actionlint
+bats tests/
+```
+
+- 検査対象は git の管理下にあるファイルです。新規ファイルは `git add` してから検査します。
+- `actionlint` は、`.github/workflows/` 以下のワークフローを検査します。
+- `bats tests/` は、ネットワークを使わないテストです。
+
+| ローカルのコマンド | CI の step |
+|---|---|
+| `bash -n`（`*.sh`） | Syntax check shell scripts |
+| `shellcheck --external-sources`（`*.sh`） | ShellCheck |
+| `actionlint` | actionlint |
+| `bats tests/` | Unit tests (bats) |
+
+ローカル検査は、rootfs の構築と検証（段階 3）を含みません。段階 3 は、構築の子 Issue で追加します。
 
 ## 4. 未決事項
 
-- ローカル検査のコマンドと、必要なテストツール
 - Windows/WSL で行う手動の受入試験の手順（`release.md` で扱う予定）
