@@ -42,7 +42,7 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 - FR-01: Ubuntu 最新LTS（決定時点: 26.04 LTS）、amd64のrootfs（tar.gz）を生成できる。初期rootfsは、公式 Ubuntu Base OCI イメージ（`library/ubuntu`）を digest で固定して展開する。
 - FR-02: Docker公式APTリポジトリからDocker CE、CLI、containerd、Buildx、Compose pluginを導入し、Dockerサービスを自動起動する。
 - FR-03: systemdパッケージを導入し、`/etc/wsl.conf` でsystemdを有効化する。
-- FR-04: 一般ユーザー `vivarium`（UID/GID 1000）を既定ユーザーとし、`docker` グループに所属させる。`vivarium` は `sudo` をパスワードなし（NOPASSWD）で実行できる。UID/GID 1000 が既存ユーザーに割り当てられている場合は、その既存ユーザーを置き換える。置き換えの実装方式（改名か、削除と追加か）は実装時に検討する。
+- FR-04: 一般ユーザー `vivarium`（UID/GID 1000）を既定ユーザーとし、`docker` グループに所属させる。`vivarium` は `sudo` をパスワードなし（NOPASSWD）で実行できる。UID/GID 1000 が既存ユーザーに割り当てられている場合は、その既存ユーザーとホームディレクトリを削除してから作成し直す。
 - FR-05: 次の基本ツールを導入する。
   - 通信と操作: `git`、`curl`、`ca-certificates`（HTTPS の証明書検証に必要）
   - ネットワーク診断: `ip`（iproute2）、`ss`（iproute2）、`dig`（bind9-dnsutils）、`ping`（iputils-ping）、`openssl`
