@@ -1,0 +1,103 @@
+name: Release (manual)
+
+# Builds the release artifacts for a tag and, unless dry_run is set, creates a DRAFT GitHub
+# Release. Publishing is a separate human step after manual WSL acceptance (docs/release.md).
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag X.Y.Z (no leading v). Must exist and point at a commit on origin/main."
+        required: true
+        type: string
+      dry_run:
+        description: "Build and verify only; do not create a Draft Release"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build, verify, and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate the tag
+        run: scripts/validate-release-tag.sh "$TAG"
+
+      - name: Install pinned build tools
+        run: sudo bash .devcontainer/features/build-tools/install.sh
+
+      - name: Build the rootfs
+        run: |
+          set -Eeuo pipefail
+          BUILD_ID="${TAG}-$(date -u +%Y%m%dT%H%M%SZ)"
+          echo "BUILD_ID=${BUILD_ID}" >> "$GITHUB_ENV"
+          ROOTFS=".work/artifacts/${BUILD_ID}/rootfs"
+          sudo bash scripts/fetch-base-rootfs.sh "$BUILD_ID"
+          sudo bash scripts/configure-rootfs.sh "$ROOTFS"
+          sudo bash scripts/configure-user.sh "$ROOTFS"
+          sudo bash scripts/install-docker.sh "$ROOTFS"
+
+      - name: Package and verify
+        run: |
+          set -Eeuo pipefail
+          BUILD_DIR=".work/artifacts/${BUILD_ID}"
+          sudo bash scripts/package-rootfs.sh "$BUILD_DIR"
+          sudo bash scripts/verify-rootfs.sh "$BUILD_DIR"
+
+      - name: Upload the release outputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vivarium-wsl-${{ inputs.tag }}
+          retention-days: 30
+          if-no-files-found: error
+          path: |
+            .work/artifacts/${{ env.BUILD_ID }}/vivarium-wsl-${{ inputs.tag }}-ubuntu-26.04-amd64.tar.gz
+            .work/artifacts/${{ env.BUILD_ID }}/vivarium-wsl-${{ inputs.tag }}-ubuntu-26.04-amd64.tar.gz.sha256
+            .work/artifacts/${{ env.BUILD_ID }}/vivarium-wsl-${{ inputs.tag }}-ubuntu-26.04-amd64.spdx.json
+            .work/artifacts/${{ env.BUILD_ID }}/build-metadata.json
+
+  release:
+    name: Create the Draft Release
+    needs: build
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download the release outputs
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: vivarium-wsl-${{ inputs.tag }}
+          path: release
+
+      - name: Create the Draft Release
+        run: |
+          set -Eeuo pipefail
+          gh release create "$TAG" release/* \
+            --draft \
+            --verify-tag \
+            --title "$TAG" \
+            --notes "Draft built from tag ${TAG}. Publish only after manual WSL acceptance."

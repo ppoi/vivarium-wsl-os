@@ -189,7 +189,7 @@ main() {
 
   jq -n \
     --arg build_id "$build_id" \
-    --arg version "$VERSION" \
+    --arg version "${build_id%%-*}" \
     --arg base_image "docker.io/${REPOSITORY}" \
     --arg manifest_digest "$MANIFEST_DIGEST" \
     --arg config_digest "$config_digest" \
