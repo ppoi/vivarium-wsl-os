@@ -15,7 +15,7 @@ Written for: このリポジトリで開発するエンジニアと、作業す�
   - `ghcr.io/devcontainers/features/github-cli:1`（`gh` CLI）
   - `./features/claudecode`（Claude Code、uv、Python のエージェント用環境）
   - `./features/configure`
-  - `./features/build-tools`（Syft 1.57.2、ShellCheck 0.12.0、actionlint 1.7.12、jq 1.8.2、bats 1.14.0。固定バージョンと検証値で導入）
+  - `./features/build-tools`（Syft 1.57.2、ShellCheck 0.12.0、actionlint 1.7.12、jq 1.8.2、bats 1.14.0、gitleaks 8.30.1。固定バージョンと検証値で導入）
 - `capAdd`: `SYS_ADMIN`（`build-tools` で付与。ローカルで rootfs を構築するため。リポジトリ専用の DevContainer であることが前提）
 - `remoteEnv`: 環境変数 `GH_TOKEN` を、ホスト側の `GH_TOKEN_VIVARIUM_WSL_OS` から受け取る
 - VSCode 拡張: Claude Code、YAML、ShellCheck、GitHub Actions、GitHub Pull Requests and Issues
@@ -54,7 +54,13 @@ bats tests/
 | `actionlint` | actionlint |
 | `bats tests/` | Unit tests (bats) |
 
-ローカル検査は、rootfs の構築と検証（段階 3）を含みません。段階 3 は、構築の子 Issue で追加します。
+ローカル検査は、rootfs の構築と成果物の検証を含みません。成果物の検証（段階 3）は、次のコマンドで行います（root が必要。DevContainer で実行できる）。
+
+```bash
+sudo scripts/verify-rootfs.sh .work/artifacts/<ビルド識別子>
+```
+
+検証は、アーカイブを一時ディレクトリに展開して行い、構築物は変更しません。秘密情報の検査（gitleaks）は `config/gitleaks.toml` の許可設定を使います。許可は、誤検出と確認された1件（Perl の API ドキュメントの行）に限ります。
 
 ## 4. 未決事項
 
