@@ -93,7 +93,7 @@ Windows の WSL で、Draft の `tar.gz` を使って確認します。ここに
 | 7 | buildx と compose が動作する | `docker buildx version`、`docker compose version` | |
 | 8 | VSCode で DevContainer を開ける（git clone の後、Reopen in Container） | VSCode の「Reopen in Container」 | |
 | 9 | `wsl --shutdown` の後に再起動して、3〜7 が再現する | `wsl --shutdown` の後に `wsl -d vivarium` | |
-| 10 | ワークスペース用 VHDX をマウントでき、データが残っている | `wsl --mount <VHDX> --bare`、`mount /workspaces` | |
+| 10 | ワークスペース用 VHDX をマウントでき、データが残っている | `wsl --mount <VHDX> --vhd --bare`、`sudo mount /workspaces` | |
 | 11 | unregister → import → VHDX の再マウントの後も、データが残っている | `wsl --unregister vivarium` の後に、import と再マウント | |
 | 12 | SBOM（SPDX JSON）が生成されている | 添付の `.spdx.json` を開いて確認 | |
 
@@ -119,10 +119,10 @@ Windows の WSL で、Draft の `tar.gz` を使って確認します。ここに
 ```powershell
 wsl --unregister vivarium
 wsl --import vivarium <専用フォルダ> <前の版の tar.gz>
-wsl --mount <VHDX> --bare
+wsl --mount <VHDX> --vhd --bare
 ```
 
-その後、`wsl -d vivarium` で `mount /workspaces` を行います。
+その後、`wsl -d vivarium` で `sudo mount /workspaces` と `sudo mount /devcontainer-state` を行います。
 
 注意点は次のとおりです。
 
@@ -142,6 +142,6 @@ wsl --mount <VHDX> --bare
 ## 8. 関連
 
 - 要件: [requirements.md](requirements.md)
-- 利用マニュアル: `user-guide.md`（作成予定）
+- 利用マニュアル: [user-guide.md](user-guide.md)
 - 開発の流れ: [development-process.md](development-process.md)
 - 決定記録: [decisions.md](decisions.md)

@@ -89,6 +89,12 @@ Written for: このリポジトリの開発者と、作業するコーディン�
 | 2026-12-12 | ラッパーが GCM を見つけられない場合は、警告を出して何も返さずに終わる（終了コード 0） | git の通常の入力に戻し、GCM の無い環境でも git の操作を止めないため |
 | 2026-12-12 | ステート用ディレクトリの作成（`/devcontainer-state`、fstab の bind 行、`/etc/profile.d/` の環境変数）は `scripts/configure-state.sh` に分けて行う。検証は `verify-rootfs.sh` で行う（FR-14、#33） | `configure-user.sh` は UID 1000 のファイルが `/home/vivarium` の外に無いことを検査しており、`/devcontainer-state` の所有者 1000 と衝突するため |
 | 2026-12-12 | GCM のラッパーと `/etc/gitconfig` の設定は `scripts/configure-git-credential.sh` で行う。ラッパーは同スクリプトの heredoc で書き出す。探索の接頭辞は環境変数 `VIVARIUM_WIN_ROOT`（既定 `/mnt/c`）で差し替えられる（FR-15、#34） | ラッパーを別ファイルにすると `.sh` 以外の拡張子になり、ShellCheck の対象から外れるため。接頭辞の差し替えは、探索順をテストで確認するために必要なため。利用者が通常は設定しない |
+| 2026-12-12 | 利用マニュアル（`docs/user-guide.md`）の VHDX の接続は `wsl --mount <VHDX> --vhd --bare` とする。要件 FR-06 と `release.md` の `--bare` のみの記載より優先する | 実機の受入で、`--vhd` を付けないと `E_INVALIDARG` で失敗したため（Issue #16 のコメント）。要件 FR-06 の本文も同じ内容に更新した（人の指示による） |
+| 2026-12-12 | ワークスペース VHDX のファイルシステムのラベルは `vivarium-workspace` とし、`/etc/fstab` は `LABEL=vivarium-workspace /workspaces ext4 defaults,nofail 0 2` とする | FR-06 はラベル指定と nofail を求めるが、ラベル名は未定だったため。マニュアルの手順で具体的な値を定めた |
+| 2026-12-12 | 初回の利用で `/workspaces` の作成（`mkdir`）と所有者の変更（`chown vivarium:vivarium`）を、マニュアルの手動手順とする。rootfs への組み込みは、今回の範囲外とする | 受入で、マウントポイントが無いことと、マウント後の所有者が root で clone できないことを確認したため。rootfs への組み込みは別 Issue で扱う（Issue #16 のコメント） |
+| 2026-12-12 | `claudecode-store.sh` の ShellCheck 指摘 SC2088（`"~/.claude"` のチルダが展開されない）は、`"${HOME}/.claude"` に直して解消する。SC2046 は `"$(id -u):$(id -g)"` に直す | チルダは引用符の中では展開されず、`-L` の判定と `ln -s` の先が意図と違っていたため。指摘の対応は人が行った |
+| 2026-12-12 | ワークスペース VHDX のラベルを `vivarium-volume` に変更する（前の行の `vivarium-workspace` は廃止）。`/etc/fstab` は `LABEL=vivarium-volume /workspaces ext4 defaults,nofail 0 2` とする | ext4 のボリュームラベルは16バイトまでで、`vivarium-workspace`（18文字）は `mkfs.ext4` で切り詰められるか拒否されるため。実機での指摘による |
+| 2026-12-12 | VHDX は専用フォルダ（`C:\vivarium\distro`）の外（例: `C:\vivarium\workspace.vhdx`）に置く | `wsl --unregister` で専用フォルダの中のファイルが削除されるため。VHDX を残すため |
 
 ## 計測結果（2026-12-05）
 
