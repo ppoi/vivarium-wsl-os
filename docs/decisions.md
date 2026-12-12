@@ -95,6 +95,7 @@ Written for: このリポジトリの開発者と、作業するコーディン�
 | 2026-12-12 | `claudecode-store.sh` の ShellCheck 指摘 SC2088（`"~/.claude"` のチルダが展開されない）は、`"${HOME}/.claude"` に直して解消する。SC2046 は `"$(id -u):$(id -g)"` に直す | チルダは引用符の中では展開されず、`-L` の判定と `ln -s` の先が意図と違っていたため。指摘の対応は人が行った |
 | 2026-12-12 | ワークスペース VHDX のラベルを `vivarium-volume` に変更する（前の行の `vivarium-workspace` は廃止）。`/etc/fstab` は `LABEL=vivarium-volume /workspaces ext4 defaults,nofail 0 2` とする | ext4 のボリュームラベルは16バイトまでで、`vivarium-workspace`（18文字）は `mkfs.ext4` で切り詰められるか拒否されるため。実機での指摘による |
 | 2026-12-12 | VHDX は専用フォルダ（`C:\vivarium\distro`）の外（例: `C:\vivarium\workspace.vhdx`）に置く | `wsl --unregister` で専用フォルダの中のファイルが削除されるため。VHDX を残すため |
+| 2026-12-12 | `docs/release.md` の受入チェックリストに、要件 §7 の項目のうち表に無かったもの（FR-05 のコマンド、ロケールとタイムゾーン、`sudo` なしの docker、`/workspaces` の所有者、GCM、`/devcontainer-state`）を 13〜22 として追加する。既存の 1〜12 の番号は変えない | 0.1.0 の受入で、要件 §7 の手動確認の項目を漏れなく記録するため。段階 3 で設定ファイルを自動検証していても、実際の動作は実機でしか確かめられないため |
 
 ## 計測結果（2026-12-05）
 

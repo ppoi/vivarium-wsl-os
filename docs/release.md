@@ -82,6 +82,8 @@ Windows の WSL で、Draft の `tar.gz` を使って確認します。ここに
 
 受入の記録は、Release の本文か、関連する Issue のコメントに残します。確認できなかった項目は「未実施」と書きます。
 
+この表は、要件 [§7 受入条件](requirements.md#7-受入条件リリース前windowswslで手動実施) の項目をすべて含みます。§7 を変えた場合は、この表も同じ PR で更新します。
+
 | # | 確認内容 | コマンド（例） | 結果 |
 |---|---|---|---|
 | 1 | 成果物の SHA-256 が一致する | `Get-FileHash <tar.gz> -Algorithm SHA256` | |
@@ -96,6 +98,16 @@ Windows の WSL で、Draft の `tar.gz` を使って確認します。ここに
 | 10 | ワークスペース用 VHDX をマウントでき、データが残っている | `wsl --mount <VHDX> --vhd --bare`、`sudo mount /workspaces` | |
 | 11 | unregister → import → VHDX の再マウントの後も、データが残っている | `wsl --unregister vivarium` の後に、import と再マウント | |
 | 12 | SBOM（SPDX JSON）が生成されている | 添付の `.spdx.json` を開いて確認 | |
+| 13 | FR-05 のコマンドが実行でき、ロケールとタイムゾーンが正しい | `ip -V`、`ss -V`、`dig -v`、`ping -V`、`curl --version`、`openssl version`、`git --version`、`less --version`、`sudo -V`、`locale -a`（`C.utf8` と `ja_JP.utf8`）、`date`（JST） | |
+| 14 | `vivarium` が `docker` グループに所属し、`sudo` なしで `docker` を実行できる | `id -nG`、`docker run --rm hello-world`（`sudo` を付けない） | |
+| 15 | ワークスペース用 VHDX（ext4、ラベル `vivarium-volume`）が `/workspaces` にマウントされ、所有者が `vivarium` である | `findmnt -no SOURCE,FSTYPE,LABEL /workspaces`、`ls -ld /workspaces` | |
+| 16 | `credential.helper` が `wingcm` である | `git config --system credential.helper` | |
+| 17 | WSL から、認証が必要なリポジトリの HTTPS の `git clone` と `git push` で、GCM の認証が使われる（Git for Windows を導入したホスト） | `git clone https://...`、`git push` | |
+| 18 | `/devcontainer-state` の所有者が `vivarium`、権限が 0700 で、`/workspaces/.devcontainer-state` をマウントできる | `stat -c '%U %a' /devcontainer-state`、`sudo mount /devcontainer-state`、`findmnt /devcontainer-state` | |
+| 19 | ログインシェルで `DEVCONTAINER_STATE_SOURCE` と `DEVCONTAINER_STATE_TYPE` が設定されている | `bash -lc 'echo $DEVCONTAINER_STATE_SOURCE $DEVCONTAINER_STATE_TYPE'`（`/devcontainer-state bind`） | |
+| 20 | FR-14 の `mounts` を書いた DevContainer で、`/devcontainer-state` がバインドマウントされる | DevContainer の中で `findmnt /devcontainer-state` | |
+| 21 | DevContainer の中の `git push` で、GCM の認証が使われる | DevContainer の中で `git push` | |
+| 22 | unregister → import → 再マウントの後も、`/devcontainer-state` の内容が残っている | 11 と同じ手順の後に、`sudo mount /devcontainer-state` で内容を確認 | |
 
 ### 記録の例
 
@@ -103,7 +115,7 @@ Windows の WSL で、Draft の `tar.gz` を使って確認します。ここに
 受入日: 2026-12-XX
 担当: （名前）
 対象: vivarium-wsl-X.Y.Z-ubuntu-26.04-amd64.tar.gz（SHA-256: ...）
-結果: 1〜12 すべて合格 / 未実施: 8（理由）
+結果: 1〜22 すべて合格 / 未実施: 8（理由）
 ```
 
 ## 4. 公開
