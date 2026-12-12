@@ -27,12 +27,12 @@ teardown() {
   [ "$(stat -c %u:%g "${ROOTFS}/devcontainer-state")" = "1000:1000" ]
 }
 
-@test "add_fstab_entry appends a nofail bind line from the workspace VHDX" {
+@test "add_fstab_entry appends a nofail,noauto bind line from the workspace VHDX" {
   printf 'LABEL=workspaces /workspaces ext4 defaults,nofail 0 2\n' > "${ROOTFS}/etc/fstab"
 
   run bash -c "source '${STATE_SH}'; add_fstab_entry '${ROOTFS}'"
   [ "$status" -eq 0 ]
-  grep -qxF '/workspaces/.devcontainer-state /devcontainer-state none bind,nofail 0 0' "${ROOTFS}/etc/fstab"
+  grep -qxF '/workspaces/.devcontainer-state /devcontainer-state none bind,nofail,noauto 0 0' "${ROOTFS}/etc/fstab"
   grep -qxF 'LABEL=workspaces /workspaces ext4 defaults,nofail 0 2' "${ROOTFS}/etc/fstab"
 }
 
@@ -51,11 +51,11 @@ teardown() {
 }
 
 @test "add_fstab_entry ignores a commented-out line for /devcontainer-state" {
-  printf '# /workspaces/.devcontainer-state /devcontainer-state none bind,nofail 0 0\n' > "${ROOTFS}/etc/fstab"
+  printf '# /workspaces/.devcontainer-state /devcontainer-state none bind,nofail,noauto 0 0\n' > "${ROOTFS}/etc/fstab"
 
   run bash -c "source '${STATE_SH}'; add_fstab_entry '${ROOTFS}'"
   [ "$status" -eq 0 ]
-  grep -qxF '/workspaces/.devcontainer-state /devcontainer-state none bind,nofail 0 0' "${ROOTFS}/etc/fstab"
+  grep -qxF '/workspaces/.devcontainer-state /devcontainer-state none bind,nofail,noauto 0 0' "${ROOTFS}/etc/fstab"
 }
 
 @test "write_profile_env exports the state source and type for login shells" {

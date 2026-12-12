@@ -107,15 +107,19 @@ teardown() {
   [[ "$output" == *"mode is not 0700"* || "$output" == *"owner is not vivarium"* ]]
 }
 
-@test "check_state_fstab requires the nofail bind line" {
-  printf '/workspaces/.devcontainer-state /devcontainer-state none bind,nofail 0 0\n' > "${ROOTFS}/etc/fstab"
+@test "check_state_fstab requires the nofail,noauto bind line" {
+  printf '/workspaces/.devcontainer-state /devcontainer-state none bind,nofail,noauto 0 0\n' > "${ROOTFS}/etc/fstab"
   run bash -c "source '${VERIFY_SH}'; check_state_fstab '${ROOTFS}'"
   [ "$status" -eq 0 ]
 
   printf '/workspaces/.devcontainer-state /devcontainer-state none bind 0 0\n' > "${ROOTFS}/etc/fstab"
   run bash -c "source '${VERIFY_SH}'; check_state_fstab '${ROOTFS}'"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"no nofail bind line"* ]]
+  [[ "$output" == *"no nofail,noauto bind line"* ]]
+
+  printf '/workspaces/.devcontainer-state /devcontainer-state none bind,nofail 0 0\n' > "${ROOTFS}/etc/fstab"
+  run bash -c "source '${VERIFY_SH}'; check_state_fstab '${ROOTFS}'"
+  [ "$status" -ne 0 ]
 }
 
 @test "check_state_profile requires both DEVCONTAINER_STATE_* exports" {

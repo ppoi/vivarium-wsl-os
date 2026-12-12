@@ -103,7 +103,7 @@ Windows の WSL で、Draft の `tar.gz` を使って確認します。ここに
 | 15 | ワークスペース用 VHDX（ext4、ラベル `vivarium-volume`）が `/workspaces` にマウントされ、所有者が `vivarium` である | `findmnt -no SOURCE,FSTYPE,LABEL /workspaces`、`ls -ld /workspaces` | |
 | 16 | `credential.helper` が `wingcm` である | `git config --system credential.helper` | |
 | 17 | WSL から、認証が必要なリポジトリの HTTPS の `git clone` と `git push` で、GCM の認証が使われる（Git for Windows を導入したホスト） | `git clone https://...`、`git push` | |
-| 18 | `/devcontainer-state` の所有者が `vivarium`、権限が 0700 で、`/workspaces/.devcontainer-state` をマウントできる | `stat -c '%U %a' /devcontainer-state`、`sudo mount /devcontainer-state`、`findmnt /devcontainer-state` | |
+| 18 | 起動直後は `/devcontainer-state` がマウントされておらず、所有者が `vivarium`、権限が 0700 である。`/workspaces` の後に `/workspaces/.devcontainer-state` をマウントでき、マウント後も `vivarium 700` である | 起動直後に `findmnt /devcontainer-state`（何も出ない）と `stat -c '%U %a' /devcontainer-state`、`sudo mount /workspaces` と `sudo mount /devcontainer-state` の後に `findmnt /devcontainer-state` と `stat -c '%U %a' /devcontainer-state` | |
 | 19 | ログインシェルで `DEVCONTAINER_STATE_SOURCE` と `DEVCONTAINER_STATE_TYPE` が設定されている | `bash -lc 'echo $DEVCONTAINER_STATE_SOURCE $DEVCONTAINER_STATE_TYPE'`（`/devcontainer-state bind`） | |
 | 20 | FR-14 の `mounts` を書いた DevContainer で、`/devcontainer-state` がバインドマウントされる | DevContainer の中で `findmnt /devcontainer-state` | |
 | 21 | DevContainer の中の `git push` で、GCM の認証が使われる | DevContainer の中で `git push` | |

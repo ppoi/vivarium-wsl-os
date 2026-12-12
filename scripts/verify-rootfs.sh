@@ -204,10 +204,10 @@ check_state_dir() {
   [[ "$(stat -c %a "$d")" == "700" ]] || { echo "mode is not 0700"; return 1; }
 }
 
-# check_state_fstab <rootfs>: the bind line with nofail is present (FR-14).
+# check_state_fstab <rootfs>: the bind line with nofail and noauto is present (FR-14).
 check_state_fstab() {
-  grep -qxF '/workspaces/.devcontainer-state /devcontainer-state none bind,nofail 0 0' "${1}/etc/fstab" \
-    || { echo "fstab has no nofail bind line for /devcontainer-state"; return 1; }
+  grep -qxF '/workspaces/.devcontainer-state /devcontainer-state none bind,nofail,noauto 0 0' "${1}/etc/fstab" \
+    || { echo "fstab has no nofail,noauto bind line for /devcontainer-state"; return 1; }
 }
 
 # check_state_profile <rootfs>: the login-shell variables for devcontainer.json (FR-14).
@@ -332,7 +332,7 @@ main() {
   run_check "pam_systemd configured (#25)" check_pam_systemd "$TREE"
   run_check "rootfs root is 0755 so WSL users can reach / (#25)" check_root_mode "$TREE"
   run_check "/devcontainer-state owner vivarium, mode 0700 (FR-14, #33)" check_state_dir "$TREE"
-  run_check "fstab bind line for /devcontainer-state with nofail (FR-14, #33)" check_state_fstab "$TREE"
+  run_check "fstab bind line for /devcontainer-state with nofail,noauto (FR-14, #33)" check_state_fstab "$TREE"
   run_check "profile.d sets DEVCONTAINER_STATE_* (FR-14, #33)" check_state_profile "$TREE"
   run_check "git credential wrapper is installed, mode 0755 (FR-15, #34)" check_git_wrapper "$TREE"
   run_check "/etc/gitconfig sets credential.helper = wingcm (FR-15, #34)" check_gitconfig_helper "$TREE"
