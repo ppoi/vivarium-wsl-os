@@ -15,19 +15,15 @@ teardown() {
   rm -rf "$TEST_ROOT"
 }
 
-@test "write_state_dir creates /devcontainer-state with mode 0700" {
-  run bash -c "source '${STATE_SH}'; write_state_dir '${ROOTFS}'"
-  [ "$status" -eq 0 ]
-  [ -d "${ROOTFS}/devcontainer-state" ]
-  [ "$(stat -c %a "${ROOTFS}/devcontainer-state")" = "700" ]
-}
-
-@test "write_state_dir sets owner vivarium (1000:1000) when run as root or UID 1000" {
+@test "write_state_dir creates /devcontainer-state with owner 1000:1000 and mode 0700" {
+  # chown to 1000:1000 needs root or UID 1000 (CI runs as another UID), so skip otherwise.
   if [ "$(id -u)" -ne 0 ] && [ "$(id -u)" -ne 1000 ]; then
     skip "needs root or UID 1000 to chown"
   fi
   run bash -c "source '${STATE_SH}'; write_state_dir '${ROOTFS}'"
   [ "$status" -eq 0 ]
+  [ -d "${ROOTFS}/devcontainer-state" ]
+  [ "$(stat -c %a "${ROOTFS}/devcontainer-state")" = "700" ]
   [ "$(stat -c %u:%g "${ROOTFS}/devcontainer-state")" = "1000:1000" ]
 }
 
