@@ -6,6 +6,7 @@ Windows 上で VSCode と Dev Containers による開発を行うため、Docker
 
 ## ドキュメント
 
+- [利用マニュアル](docs/user-guide.md): WSL ディストリビューションの導入、利用、更新、保守
 - [要件定義](docs/requirements.md)
 - [開発プロセス](docs/development-process.md)
 - [開発スタートアップガイド](docs/getting-started.md): リポジトリのクローンから DevContainer の起動まで
