@@ -88,12 +88,12 @@ WSL 内で、接続されたディスクのデバイス名を確認します。�
 lsblk -o NAME,SIZE,FSTYPE,LABEL
 ```
 
-新しい VHDX は未フォーマットです。初回だけ、ext4 でフォーマットします。ラベルは `vivarium-workspace` とします（`/etc/fstab` でラベル指定するため）。
+新しい VHDX は未フォーマットです。初回だけ、ext4 でフォーマットします。ラベルは `vivarium-volume` とします（`/etc/fstab` でラベル指定するため）。
 
 > 注意: `mkfs.ext4` は、対象のディスクのデータをすべて消去します。デバイス名を必ず確認してから実行してください。フォーマット済みの VHDX に対して実行しないでください。
 
 ```bash
-sudo mkfs.ext4 -L vivarium-workspace /dev/sdX   # /dev/sdX は lsblk で確認した名前に置き換える
+sudo mkfs.ext4 -L vivarium-volume /dev/sdX   # /dev/sdX は lsblk で確認した名前に置き換える
 ```
 
 ### 2.5 `/workspaces` のマウント設定
@@ -107,7 +107,7 @@ sudo mkdir -p /workspaces
 `/etc/fstab` に、ラベル指定と `nofail` のマウント行を追加します（`nofail` は、VHDX が接続されていなくても起動を止めないためのものです）。
 
 ```bash
-echo 'LABEL=vivarium-workspace /workspaces ext4 defaults,nofail 0 2' | sudo tee -a /etc/fstab
+echo 'LABEL=vivarium-volume /workspaces ext4 defaults,nofail 0 2' | sudo tee -a /etc/fstab
 sudo mount /workspaces
 ```
 
@@ -238,7 +238,7 @@ wsl --mount C:\vivarium\workspace.vhdx --vhd --bare
 ```
 
 ```bash
-lsblk -o NAME,SIZE,FSTYPE,LABEL     # vivarium-workspace のデバイス名を確認する
+lsblk -o NAME,SIZE,FSTYPE,LABEL     # vivarium-volume のデバイス名を確認する
 sudo mount /workspaces
 sudo resize2fs /dev/sdX             # /dev/sdX は確認した名前に置き換える
 df -h /workspaces                   # サイズが増えていること

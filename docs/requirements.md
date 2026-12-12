@@ -52,7 +52,7 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
   - 閲覧と権限: `less`、`sudo`
   - ロケールとタイムゾーン: ロケール `C.UTF-8` と `ja_JP.UTF-8`、タイムゾーン `Asia/Tokyo`（`locales`、`tzdata`）
   - SSH クライアント、テキストエディタは導入しない（SSH は不要、編集は VSCode を使うため）
-- FR-06: rootfsにはワークスペースを含めない。ワークスペース用VHDXを `/workspaces` にマウントするための設定と手順を提供する。VHDXは可変サイズとし、最大サイズは利用者が決める。マニュアルの既定値は10GBとする。ファイルシステムは ext4 とする。マウントは手動の手順とする（Windows 側で `wsl --mount <VHDX> --vhd --bare`、Linux 側で `mount /workspaces`）。`/etc/fstab` にはラベル指定と `nofail` を設定する。ラベル名は `vivarium-workspace` とする（`LABEL=vivarium-workspace /workspaces ext4 defaults,nofail 0 2`）。起動時の自動化は、最初のリリースでは行わない。
+- FR-06: rootfsにはワークスペースを含めない。ワークスペース用VHDXを `/workspaces` にマウントするための設定と手順を提供する。VHDXは可変サイズとし、最大サイズは利用者が決める。マニュアルの既定値は10GBとする。ファイルシステムは ext4 とする。マウントは手動の手順とする（Windows 側で `wsl --mount <VHDX> --vhd --bare`、Linux 側で `mount /workspaces`）。`/etc/fstab` にはラベル指定と `nofail` を設定する。ラベル名は `vivarium-volume` とする（`LABEL=vivarium-volume /workspaces ext4 defaults,nofail 0 2`）。ext4 のラベルは16バイト以内とする。起動時の自動化は、最初のリリースでは行わない。
 - FR-07: 更新手順として、既存ディストリビューションのunregister、新rootfsのimport、VHDXの再マウントを行い、作業を継続できる手順を提供する。
 - FR-08: イメージ内に、バージョン、ビルド日時、ソースcommitを記録する。
 - FR-09: SBOMをSyftで SPDX（JSON）形式で生成する。CycloneDX 形式は出力しない。
