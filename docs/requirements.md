@@ -62,7 +62,7 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 - FR-13: ワークスペース VHDX の保守作業をマニュアルに記載する。保守作業には、ディストリビューションの停止、ディスクのアンマウント、最大サイズの拡張（Windows 側は `diskpart` の `expand vdisk`、Linux 側は `resize2fs`）を含む。空き領域の回収は任意の保守作業とし、Linux 側の `fstrim` と、Windows 側の `diskpart`（`compact vdisk`）を基準とする。`Optimize-VHD` の手順は、実機で確認できないため記載しない。最大サイズの縮小は対象外とする。
 - FR-14: DevContainer のツールの設定とキャッシュ（AWS CLI、Claude Code、Maven、pnpm など）を、コンテナのリビルドとディストリビューションの更新をまたいで保持するため、ステート用ディレクトリを提供する。
   - rootfs に空のディレクトリ `/devcontainer-state` を作成する。所有者は `vivarium`（UID/GID 1000）、権限は 0700 とする。
-  - 実体はワークスペース VHDX 上の `/workspaces/.devcontainer-state` に置き、`/etc/fstab` のバインドマウント（`nofail`）で `/devcontainer-state` に見せる。マウントは `/workspaces` の後に手動で行う（`mount /devcontainer-state`）。`/workspaces/.devcontainer-state` の作成は、初回のみの手動手順とする。
+  - 実体はワークスペース VHDX 上の `/workspaces/.devcontainer-state` に置き、`/etc/fstab` のバインドマウント（`nofail,noauto`）で `/devcontainer-state` に見せる。起動時には自動でマウントしない。マウントは `/workspaces` の後に手動で行う（`mount /devcontainer-state`）。`/workspaces/.devcontainer-state` の作成は、初回のみの手動手順とする。
   - ログインシェルで次の環境変数を設定する（`/etc/profile.d/` に置く）。DevContainer の `devcontainer.json` は、これを `${localEnv:...}` で参照する。
     - `DEVCONTAINER_STATE_SOURCE=/devcontainer-state`
     - `DEVCONTAINER_STATE_TYPE=bind`

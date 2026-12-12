@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Create the DevContainer state directory in a configured Ubuntu 26.04 rootfs (FR-14):
 # /devcontainer-state (owner vivarium, UID/GID 1000, mode 0700), an /etc/fstab bind mount
-# from /workspaces/.devcontainer-state (nofail), and /etc/profile.d/devcontainer-state.sh,
+# from /workspaces/.devcontainer-state (nofail, noauto), and /etc/profile.d/devcontainer-state.sh,
 # which exports DEVCONTAINER_STATE_SOURCE and DEVCONTAINER_STATE_TYPE for devcontainer.json.
 #
 # Usage: configure-state.sh <rootfs directory>
@@ -40,11 +40,13 @@ write_state_dir() {
   chmod 0700 "$dir"
 }
 
-# add_fstab_entry <rootfs>: one bind line with nofail. An existing line for the mount point
-# is kept if it is identical, and refused otherwise.
+# add_fstab_entry <rootfs>: one bind line with nofail and noauto. Without noauto, systemd mounts
+# the line at boot, before /workspaces is mounted, and creates the source directory on the
+# rootfs (owner root, mode 0755). An existing line for the mount point is kept if it is
+# identical, and refused otherwise.
 add_fstab_entry() {
   local fstab="${1}/etc/fstab" line
-  line="${STATE_SOURCE} ${STATE_MOUNT} none bind,nofail 0 0"
+  line="${STATE_SOURCE} ${STATE_MOUNT} none bind,nofail,noauto 0 0"
   [[ -f "$fstab" ]] || : > "$fstab"
   if awk -v mp="$STATE_MOUNT" '!/^[[:space:]]*#/ && $2 == mp { found = 1 } END { exit !found }' "$fstab"; then
     grep -qxF "$line" "$fstab" || die "${fstab} already has a different entry for ${STATE_MOUNT}"

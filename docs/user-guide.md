@@ -118,15 +118,16 @@ sudo chown vivarium:vivarium /workspaces
 ls -ld /workspaces     # 所有者が vivarium であること
 ```
 
-`/etc/fstab` には、ステート用ディレクトリの行（`/workspaces/.devcontainer-state` を `/devcontainer-state` にバインドする行）が既に含まれています。この行は変更しないでください。
+`/etc/fstab` には、ステート用ディレクトリの行（`/workspaces/.devcontainer-state` を `/devcontainer-state` にバインドする行）が既に含まれています。この行は `noauto` 付きで、起動時には自動でマウントされません。この行は変更しないでください。
 
 ### 2.6 ステート用ディレクトリの作成
 
 `/devcontainer-state` の実体は、VHDX の中の `/workspaces/.devcontainer-state` です。初回だけ作成します。
 
 ```bash
-mkdir /workspaces/.devcontainer-state
+mkdir -m 0700 /workspaces/.devcontainer-state
 sudo mount /devcontainer-state
+stat -c '%U %a' /devcontainer-state   # vivarium 700 であること
 ```
 
 ## 3. 日常の利用
