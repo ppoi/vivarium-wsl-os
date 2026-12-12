@@ -2,7 +2,7 @@
 
 Written for: このプロジェクトの要件を読む開発者とコーディングエージェント。
 
-> 状態: 確定（2026-12-05、2026-12-12 に FR-14 を追加）。未決事項（第8章）はなし。変更する場合は、[決定記録](decisions.md)に行を追加したうえで本文を更新する。
+> 状態: 確定（2026-12-05、2026-12-12 に FR-14 と FR-15 を追加）。未決事項（第8章）はなし。変更する場合は、[決定記録](decisions.md)に行を追加したうえで本文を更新する。
 
 ## 1. 目的
 
@@ -25,6 +25,7 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 - Ubuntu 最新LTS（決定時点: 26.04 LTS）amd64 rootfsの生成。対象のUbuntuは、作成時点の最新LTSとする
 - Docker CE一式、systemd、一般ユーザー、ワークスペース用マウント設定
 - DevContainer のステート用ディレクトリ（`/devcontainer-state`）と、それを DevContainer に渡すための環境変数（FR-14）
+- Windows 側の Git Credential Manager（GCM）を WSL の git から使うための設定（FR-15）
 - 利用マニュアル
 - SBOM・チェックサム付きの成果物（GitHub Release）
 - GitHub Actionsによる手動リリース
@@ -72,6 +73,17 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
     ]
     ```
   - ステート用ディレクトリには、トークンを含む認証情報（AWS CLI の SSO キャッシュ、Claude Code の認証情報）が保存され得る。`gh auth login` の結果は保存しない。この扱いをマニュアルで利用者に伝える。
+- FR-15: WSL の git から、Windows 側の Git Credential Manager（GCM）を credential helper として使えるようにする。GCM はホストの Git for Windows に含まれるもの（`docs/getting-started.md` の前提）を使い、rootfs には導入しない。
+  - rootfs にラッパースクリプト `/usr/local/bin/git-credential-wingcm` を置く。ラッパーは、次の順に `git-credential-manager.exe` を探し、最初に見つかったものへ引数と標準入出力をそのまま渡して実行する。
+    1. 環境変数 `VIVARIUM_GCM_PATH` で指定されたパス（利用者が別の場所に導入した場合）
+    2. `/mnt/c/Program Files/Git/ucrt64/bin/git-credential-manager.exe`（Git for Windows 2.56.0 以降）
+    3. `/mnt/c/Program Files/Git/mingw64/bin/git-credential-manager.exe`（Git for Windows 2.55.x 以前）
+    4. `/mnt/c/Program Files/Git Credential Manager/git-credential-manager.exe`（GCM の単体版）
+  - 見つからない場合は、探したパスを標準エラーに出力し、何も返さずに終了コード 0 で終わる。git は通常の入力（ユーザー名とパスワードの問い合わせ）に戻る。
+  - rootfs の `/etc/gitconfig` に `credential.helper = wingcm` を設定する。利用者のホーム（`~/.gitconfig`）は更新時に失われるため使わない。
+  - GCM は WSL の interop（Windows の実行ファイルの呼び出し）を使う。`/etc/wsl.conf` で interop を無効にしない。
+  - DevContainer 内の git は、VSCode の credential helper の転送を通して WSL 側の設定を使う見込みとする（実機で要確認）。
+  - Azure DevOps 向けの設定（`credential.https://dev.azure.com.useHttpPath`）は含めない。必要な利用者が `~/.gitconfig` に設定する。
 
 ## 5. 非機能要件
 
@@ -103,6 +115,7 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 - 一般ユーザー `vivarium`（UID/GID 1000）が存在し、`sudo` をパスワードなしで実行できる。`docker` グループに所属し、`sudo` なしで `docker` を実行できる。
 - ワークスペース用 VHDX（ext4、ラベル指定）が `/workspaces` にマウントでき、所有者が `vivarium` である。
 - 圧縮後サイズが300MB以下である（NFR-05）。
+- `git config --system credential.helper` が `wingcm` を返す。Git for Windows を導入したホストで、WSL から HTTPS の `git clone`（認証が必要なリポジトリ）と `git push` をしたときに GCM の認証が使われる。DevContainer 内の `git push` でも同様である。
 - `/devcontainer-state` が存在し、所有者が `vivarium`、権限が 0700 である。`mount /devcontainer-state` で `/workspaces/.devcontainer-state` がマウントされる。
 - ログインシェルで `DEVCONTAINER_STATE_SOURCE` と `DEVCONTAINER_STATE_TYPE` が設定されている。FR-14 の `mounts` を書いた DevContainer で、`/devcontainer-state` がバインドマウントされる。
 - unregister → import → 再マウントの後も、`/devcontainer-state` の内容が残っている。

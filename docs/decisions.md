@@ -84,6 +84,9 @@ Written for: このリポジトリの開発者と、作業するコーディン�
 | 2026-12-12 | `devcontainer.json` はマウント元とマウントの種類を `${localEnv:DEVCONTAINER_STATE_SOURCE:devcontainer-state}` と `${localEnv:DEVCONTAINER_STATE_TYPE:volume}` で参照する。vivarium はログインシェルの環境変数で `/devcontainer-state` と `bind` を設定する（`/etc/profile.d/`） | vivarium ではバインドマウントで永続化し、それ以外の Docker ホストでも同じ `devcontainer.json` が名前付きボリュームで動くようにするため。VSCode が環境変数を読むかは実機で要確認 |
 | 2026-12-12 | ステート用ディレクトリの中の構成と、DevContainer 内のシンボリックリンクの作成は、devcontainer-images 側で扱う | DevContainer 自体の設定は本リポジトリの対象外（§3）のため |
 | 2026-12-12 | ステート用ディレクトリに、AWS CLI の SSO キャッシュと Claude Code の認証情報が保存されることを許容する。`gh auth login` の結果は従来どおり保存しない | 毎回の再認証の手間を避けるため。保存先は利用者の VHDX に限られ、イメージやリポジトリには含まれない（NFR-01）。マニュアルで利用者に伝える |
+| 2026-12-12 | WSL の git の credential helper に、Windows 側の GCM（Git for Windows に同梱）を使う。rootfs には GCM を導入しない（FR-15） | 開発者個人の認証をホストの GCM に一本化し、認証情報を WSL 側に保存しないため |
+| 2026-12-12 | GCM の呼び出しは、パスを探すラッパー `/usr/local/bin/git-credential-wingcm` で行い、`/etc/gitconfig` に `credential.helper = wingcm` を設定する（検討した C 案） | Git for Windows 2.56.0 で GCM のパスが `mingw64` から `ucrt64` に変わったため、パスを固定すると版の違いで壊れる。`~/.gitconfig` は更新時に失われるため、手順による設定（B 案）は採らない |
+| 2026-12-12 | ラッパーが GCM を見つけられない場合は、警告を出して何も返さずに終わる（終了コード 0） | git の通常の入力に戻し、GCM の無い環境でも git の操作を止めないため |
 
 ## 計測結果（2026-12-05）
 
