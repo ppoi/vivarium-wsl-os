@@ -88,6 +88,7 @@ Written for: このリポジトリの開発者と、作業するコーディン�
 | 2026-12-12 | GCM の呼び出しは、パスを探すラッパー `/usr/local/bin/git-credential-wingcm` で行い、`/etc/gitconfig` に `credential.helper = wingcm` を設定する（検討した C 案） | Git for Windows 2.56.0 で GCM のパスが `mingw64` から `ucrt64` に変わったため、パスを固定すると版の違いで壊れる。`~/.gitconfig` は更新時に失われるため、手順による設定（B 案）は採らない |
 | 2026-12-12 | ラッパーが GCM を見つけられない場合は、警告を出して何も返さずに終わる（終了コード 0） | git の通常の入力に戻し、GCM の無い環境でも git の操作を止めないため |
 | 2026-12-12 | ステート用ディレクトリの作成（`/devcontainer-state`、fstab の bind 行、`/etc/profile.d/` の環境変数）は `scripts/configure-state.sh` に分けて行う。検証は `verify-rootfs.sh` で行う（FR-14、#33） | `configure-user.sh` は UID 1000 のファイルが `/home/vivarium` の外に無いことを検査しており、`/devcontainer-state` の所有者 1000 と衝突するため |
+| 2026-12-12 | GCM のラッパーと `/etc/gitconfig` の設定は `scripts/configure-git-credential.sh` で行う。ラッパーは同スクリプトの heredoc で書き出す。探索の接頭辞は環境変数 `VIVARIUM_WIN_ROOT`（既定 `/mnt/c`）で差し替えられる（FR-15、#34） | ラッパーを別ファイルにすると `.sh` 以外の拡張子になり、ShellCheck の対象から外れるため。接頭辞の差し替えは、探索順をテストで確認するために必要なため。利用者が通常は設定しない |
 
 ## 計測結果（2026-12-05）
 

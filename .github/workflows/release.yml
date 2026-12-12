@@ -45,15 +45,18 @@ jobs:
         run: sudo bash .devcontainer/features/build-tools/install.sh
 
       - name: Build the rootfs
+        id: build_rootfs
         run: |
           set -Eeuo pipefail
           BUILD_ID="${TAG}-$(date -u +%Y%m%dT%H%M%SZ)"
           echo "BUILD_ID=${BUILD_ID}" >> "$GITHUB_ENV"
+          echo "build_id=${BUILD_ID}" >> "$GITHUB_OUTPUT"
           ROOTFS=".work/artifacts/${BUILD_ID}/rootfs"
           sudo bash scripts/fetch-base-rootfs.sh "$BUILD_ID"
           sudo bash scripts/configure-rootfs.sh "$ROOTFS"
           sudo bash scripts/configure-user.sh "$ROOTFS"
           sudo bash scripts/configure-state.sh "$ROOTFS"
+          sudo bash scripts/configure-git-credential.sh "$ROOTFS"
           sudo bash scripts/install-docker.sh "$ROOTFS"
 
       - name: Package and verify
@@ -70,10 +73,10 @@ jobs:
           retention-days: 30
           if-no-files-found: error
           path: |
-            .work/artifacts/${{ env.BUILD_ID }}/vivarium-wsl-${{ inputs.tag }}-ubuntu-26.04-amd64.tar.gz
-            .work/artifacts/${{ env.BUILD_ID }}/vivarium-wsl-${{ inputs.tag }}-ubuntu-26.04-amd64.tar.gz.sha256
-            .work/artifacts/${{ env.BUILD_ID }}/vivarium-wsl-${{ inputs.tag }}-ubuntu-26.04-amd64.spdx.json
-            .work/artifacts/${{ env.BUILD_ID }}/build-metadata.json
+            .work/artifacts/${{ steps.build_rootfs.outputs.build_id }}/vivarium-wsl-${{ inputs.tag }}-ubuntu-26.04-amd64.tar.gz
+            .work/artifacts/${{ steps.build_rootfs.outputs.build_id }}/vivarium-wsl-${{ inputs.tag }}-ubuntu-26.04-amd64.tar.gz.sha256
+            .work/artifacts/${{ steps.build_rootfs.outputs.build_id }}/vivarium-wsl-${{ inputs.tag }}-ubuntu-26.04-amd64.spdx.json
+            .work/artifacts/${{ steps.build_rootfs.outputs.build_id }}/build-metadata.json
 
   release:
     name: Create the Draft Release
