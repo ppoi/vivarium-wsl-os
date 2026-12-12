@@ -196,6 +196,30 @@ check_root_mode() {
   [[ "$(stat -c %a "$1")" == "755" ]] || { echo "rootfs root is $(stat -c %a "$1"), expected 755"; return 1; }
 }
 
+# check_state_dir <rootfs>: /devcontainer-state is owned by vivarium (1000:1000) with mode 0700 (FR-14).
+check_state_dir() {
+  local d="${1}/devcontainer-state"
+  [[ -d "$d" ]] || { echo "missing ${d}"; return 1; }
+  [[ "$(stat -c %u:%g "$d")" == "1000:1000" ]] || { echo "owner is not vivarium (1000:1000)"; return 1; }
+  [[ "$(stat -c %a "$d")" == "700" ]] || { echo "mode is not 0700"; return 1; }
+}
+
+# check_state_fstab <rootfs>: the bind line with nofail is present (FR-14).
+check_state_fstab() {
+  grep -qxF '/workspaces/.devcontainer-state /devcontainer-state none bind,nofail 0 0' "${1}/etc/fstab" \
+    || { echo "fstab has no nofail bind line for /devcontainer-state"; return 1; }
+}
+
+# check_state_profile <rootfs>: the login-shell variables for devcontainer.json (FR-14).
+check_state_profile() {
+  local f="${1}/etc/profile.d/devcontainer-state.sh"
+  [[ -f "$f" ]] || { echo "missing ${f}"; return 1; }
+  grep -qx 'export DEVCONTAINER_STATE_SOURCE=/devcontainer-state' "$f" \
+    || { echo "DEVCONTAINER_STATE_SOURCE is not set"; return 1; }
+  grep -qx 'export DEVCONTAINER_STATE_TYPE=bind' "$f" \
+    || { echo "DEVCONTAINER_STATE_TYPE is not set"; return 1; }
+}
+
 check_sbom() {
   local sbom="$1" dpkg_count sbom_count
   jq -e '.spdxVersion == "SPDX-2.3"' "$sbom" >/dev/null || { echo "not SPDX-2.3 JSON"; return 1; }
@@ -285,6 +309,9 @@ main() {
   run_check "systemd user-session packages installed (FR-03, #25)" check_session_packages "$TREE"
   run_check "pam_systemd configured (#25)" check_pam_systemd "$TREE"
   run_check "rootfs root is 0755 so WSL users can reach / (#25)" check_root_mode "$TREE"
+  run_check "/devcontainer-state owner vivarium, mode 0700 (FR-14, #33)" check_state_dir "$TREE"
+  run_check "fstab bind line for /devcontainer-state with nofail (FR-14, #33)" check_state_fstab "$TREE"
+  run_check "profile.d sets DEVCONTAINER_STATE_* (FR-14, #33)" check_state_profile "$TREE"
   run_check "no build leftovers" check_no_leftovers "$TREE"
   run_check "no secrets (gitleaks)" scan_secrets "$TREE"
 

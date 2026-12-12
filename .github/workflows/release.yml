@@ -53,6 +53,7 @@ jobs:
           sudo bash scripts/fetch-base-rootfs.sh "$BUILD_ID"
           sudo bash scripts/configure-rootfs.sh "$ROOTFS"
           sudo bash scripts/configure-user.sh "$ROOTFS"
+          sudo bash scripts/configure-state.sh "$ROOTFS"
           sudo bash scripts/install-docker.sh "$ROOTFS"
 
       - name: Package and verify
