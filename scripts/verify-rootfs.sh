@@ -220,6 +220,28 @@ check_state_profile() {
     || { echo "DEVCONTAINER_STATE_TYPE is not set"; return 1; }
 }
 
+# check_git_wrapper <rootfs>: the wingcm wrapper exists, is executable by all, and runs the GCM (FR-15).
+check_git_wrapper() {
+  local f="${1}/usr/local/bin/git-credential-wingcm"
+  [[ -f "$f" ]] || { echo "missing ${f}"; return 1; }
+  [[ "$(stat -c %a "$f")" == "755" ]] || { echo "mode is not 0755"; return 1; }
+  grep -qF 'git-credential-manager.exe' "$f" || { echo "wrapper does not search for git-credential-manager.exe"; return 1; }
+}
+
+# check_gitconfig_helper <rootfs>: /etc/gitconfig names the wingcm helper (FR-15).
+check_gitconfig_helper() {
+  local f="${1}/etc/gitconfig"
+  [[ -f "$f" ]] || { echo "missing ${f}"; return 1; }
+  grep -qx '\[credential\]' "$f" || { echo "no [credential] section in ${f}"; return 1; }
+  grep -qx $'\thelper = wingcm' "$f" || { echo "helper is not wingcm in ${f}"; return 1; }
+}
+
+# check_git_helper_chroot: git itself reads the system config (requirements section 7).
+check_git_helper_chroot() {
+  [[ "$(chroot_sh 'git config --system credential.helper')" == "wingcm" ]] \
+    || { echo "git config --system credential.helper is not wingcm"; return 1; }
+}
+
 check_sbom() {
   local sbom="$1" dpkg_count sbom_count
   jq -e '.spdxVersion == "SPDX-2.3"' "$sbom" >/dev/null || { echo "not SPDX-2.3 JSON"; return 1; }
@@ -312,6 +334,9 @@ main() {
   run_check "/devcontainer-state owner vivarium, mode 0700 (FR-14, #33)" check_state_dir "$TREE"
   run_check "fstab bind line for /devcontainer-state with nofail (FR-14, #33)" check_state_fstab "$TREE"
   run_check "profile.d sets DEVCONTAINER_STATE_* (FR-14, #33)" check_state_profile "$TREE"
+  run_check "git credential wrapper is installed, mode 0755 (FR-15, #34)" check_git_wrapper "$TREE"
+  run_check "/etc/gitconfig sets credential.helper = wingcm (FR-15, #34)" check_gitconfig_helper "$TREE"
+  run_check "git reads credential.helper = wingcm from the system config (FR-15, #34)" check_git_helper_chroot
   run_check "no build leftovers" check_no_leftovers "$TREE"
   run_check "no secrets (gitleaks)" scan_secrets "$TREE"
 

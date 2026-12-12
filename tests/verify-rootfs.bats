@@ -131,6 +131,30 @@ teardown() {
   [[ "$output" == *"DEVCONTAINER_STATE_TYPE is not set"* ]]
 }
 
+@test "check_git_wrapper requires the wrapper with mode 0755" {
+  mkdir -p "${ROOTFS}/usr/local/bin"
+  printf '#!/usr/bin/env bash\nGCM=git-credential-manager.exe\n' > "${ROOTFS}/usr/local/bin/git-credential-wingcm"
+  chmod 0755 "${ROOTFS}/usr/local/bin/git-credential-wingcm"
+  run bash -c "source '${VERIFY_SH}'; check_git_wrapper '${ROOTFS}'"
+  [ "$status" -eq 0 ]
+
+  chmod 0700 "${ROOTFS}/usr/local/bin/git-credential-wingcm"
+  run bash -c "source '${VERIFY_SH}'; check_git_wrapper '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"mode is not 0755"* ]]
+}
+
+@test "check_gitconfig_helper requires credential.helper = wingcm in /etc/gitconfig" {
+  printf '[credential]\n\thelper = wingcm\n' > "${ROOTFS}/etc/gitconfig"
+  run bash -c "source '${VERIFY_SH}'; check_gitconfig_helper '${ROOTFS}'"
+  [ "$status" -eq 0 ]
+
+  printf '[credential]\n\thelper = store\n' > "${ROOTFS}/etc/gitconfig"
+  run bash -c "source '${VERIFY_SH}'; check_gitconfig_helper '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"helper is not wingcm"* ]]
+}
+
 @test "scan_secrets passes a clean tree" {
   mkdir -p "${TEST_ROOT}/clean"
   echo 'nothing to see here' > "${TEST_ROOT}/clean/readme.txt"
