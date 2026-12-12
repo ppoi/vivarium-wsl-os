@@ -2,7 +2,7 @@
 
 Written for: このプロジェクトの要件を読む開発者とコーディングエージェント。
 
-> 状態: 確定（2026-12-05）。未決事項（第8章）はなし。変更する場合は、[決定記録](decisions.md)に行を追加したうえで本文を更新する。
+> 状態: 確定（2026-12-05、2026-12-12 に FR-14 を追加）。未決事項（第8章）はなし。変更する場合は、[決定記録](decisions.md)に行を追加したうえで本文を更新する。
 
 ## 1. 目的
 
@@ -14,8 +14,9 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 1. 利用者がWindowsで `vivarium` という名前のWSLディストリビューションをimportする
 2. ワークスペース用VHDXを作成し、ディストリビューション内の `/workspaces` にマウントする
 3. VSCodeからWSLへ接続し、`/workspaces` 配下にリポジトリをクローンする
-4. Reopen in Container でDevContainerを起動して作業する
-5. 更新時は、ディストリビューションをunregisterし、新しいrootfsをimportして、VHDXを再マウントする
+4. 初回のみ、ワークスペース VHDX 上にステート用ディレクトリを作成し、`/devcontainer-state` にマウントする（FR-14）
+5. Reopen in Container でDevContainerを起動して作業する
+6. 更新時は、ディストリビューションをunregisterし、新しいrootfsをimportして、VHDXと `/devcontainer-state` を再マウントする
 
 ## 3. スコープ
 
@@ -23,13 +24,14 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 
 - Ubuntu 最新LTS（決定時点: 26.04 LTS）amd64 rootfsの生成。対象のUbuntuは、作成時点の最新LTSとする
 - Docker CE一式、systemd、一般ユーザー、ワークスペース用マウント設定
+- DevContainer のステート用ディレクトリ（`/devcontainer-state`）と、それを DevContainer に渡すための環境変数（FR-14）
 - 利用マニュアル
 - SBOM・チェックサム付きの成果物（GitHub Release）
 - GitHub Actionsによる手動リリース
 
 ### 対象外
 
-- DevContainer自体の設定（リポジトリ側で管理する）
+- DevContainer自体の設定（リポジトリ側で管理する）。ステート用ディレクトリの中の構成と、DevContainer 内でのシンボリックリンクの作成も含む（devcontainer-images 側で扱う）
 - 個別プロジェクトの言語SDK・ミドルウェア
 - ワークスペースの内容（業務データ、認証情報）の同梱
 - Windows端末への自動配布
@@ -57,12 +59,25 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 - FR-11: GitHub Actionsを手動実行（`workflow_dispatch`）でき、入力したタグのcommitからビルドして、GitHub Releaseの下書きに成果物を添付する。GitHub Releaseは最新3世代を保持し、それより古いものは人が削除する。削除しても、対応するGit タグは残す。
 - FR-12: 利用マニュアルを提供する。手順は既定名 `vivarium` を前提に書く。利用者が別の名前を使う場合は、利用者が読み替える旨を記載する。
 - FR-13: ワークスペース VHDX の保守作業をマニュアルに記載する。保守作業には、ディストリビューションの停止、ディスクのアンマウント、最大サイズの拡張（Windows 側は `diskpart` の `expand vdisk`、Linux 側は `resize2fs`）を含む。空き領域の回収は任意の保守作業とし、Linux 側の `fstrim` と、Windows 側の `diskpart`（`compact vdisk`）を基準とする。`Optimize-VHD` の手順は、実機で確認できないため記載しない。最大サイズの縮小は対象外とする。
+- FR-14: DevContainer のツールの設定とキャッシュ（AWS CLI、Claude Code、Maven、pnpm など）を、コンテナのリビルドとディストリビューションの更新をまたいで保持するため、ステート用ディレクトリを提供する。
+  - rootfs に空のディレクトリ `/devcontainer-state` を作成する。所有者は `vivarium`（UID/GID 1000）、権限は 0700 とする。
+  - 実体はワークスペース VHDX 上の `/workspaces/.devcontainer-state` に置き、`/etc/fstab` のバインドマウント（`nofail`）で `/devcontainer-state` に見せる。マウントは `/workspaces` の後に手動で行う（`mount /devcontainer-state`）。`/workspaces/.devcontainer-state` の作成は、初回のみの手動手順とする。
+  - ログインシェルで次の環境変数を設定する（`/etc/profile.d/` に置く）。DevContainer の `devcontainer.json` は、これを `${localEnv:...}` で参照する。
+    - `DEVCONTAINER_STATE_SOURCE=/devcontainer-state`
+    - `DEVCONTAINER_STATE_TYPE=bind`
+  - `devcontainer.json` の推奨の書き方をマニュアルに記載する。環境変数が無い環境（vivarium 以外の Docker ホスト）では、名前付きボリューム `devcontainer-state` を既定値とする。
+    ```jsonc
+    "mounts": [
+      "source=${localEnv:DEVCONTAINER_STATE_SOURCE:devcontainer-state},target=/devcontainer-state,type=${localEnv:DEVCONTAINER_STATE_TYPE:volume}"
+    ]
+    ```
+  - ステート用ディレクトリには、トークンを含む認証情報（AWS CLI の SSO キャッシュ、Claude Code の認証情報）が保存され得る。`gh auth login` の結果は保存しない。この扱いをマニュアルで利用者に伝える。
 
 ## 5. 非機能要件
 
 - NFR-01 Security: APTの署名検証とTLS検証を無効化しない。秘密情報をイメージやリポジトリに含めない。ワークフローのトークン権限は必要最小限にする。`docker` グループへの所属と、`vivarium` の NOPASSWD の `sudo` は、どちらも root 相当の権限となる。マニュアルで利用者に伝える。
 - NFR-02 Traceability: ベースイメージはdigestで固定する。成果物からcommit、ワークフロー実行、入力条件を追跡できる。配布物のバイト単位の再現性は求めない。代わりに、導入したパッケージの一覧（SBOM・ビルドのメタデータ）で内容を追跡できるようにする。
-- NFR-03 Recovery: 直前の版を再importできる。ワークスペースはrootfsから分離する。コンテナ、イメージ、ボリュームはrootfs内（`/var/lib/docker`）に置かれ、更新時に失われる。永続化が必要なデータは `/workspaces` 配下にバインドマウントして保持する。
+- NFR-03 Recovery: 直前の版を再importできる。ワークスペースはrootfsから分離する。コンテナ、イメージ、ボリュームはrootfs内（`/var/lib/docker`）に置かれ、更新時に失われる。永続化が必要なデータは `/workspaces` 配下にバインドマウントして保持する。DevContainer のツールの設定とキャッシュは、`/devcontainer-state`（実体は `/workspaces/.devcontainer-state`）で保持する（FR-14）。
 - NFR-04 Simplicity: 小規模チームが手動運用で回せる構成にする。定期ビルドは行わない。
 - NFR-05 Size: 圧縮後サイズの目標は300MB以下とする。
 - NFR-06 Verification: PRではShellCheckなどの静的検査を自動実行する。WSL実機での受入試験は手動で行い、リリース前に記録する。
@@ -88,6 +103,9 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 - 一般ユーザー `vivarium`（UID/GID 1000）が存在し、`sudo` をパスワードなしで実行できる。`docker` グループに所属し、`sudo` なしで `docker` を実行できる。
 - ワークスペース用 VHDX（ext4、ラベル指定）が `/workspaces` にマウントでき、所有者が `vivarium` である。
 - 圧縮後サイズが300MB以下である（NFR-05）。
+- `/devcontainer-state` が存在し、所有者が `vivarium`、権限が 0700 である。`mount /devcontainer-state` で `/workspaces/.devcontainer-state` がマウントされる。
+- ログインシェルで `DEVCONTAINER_STATE_SOURCE` と `DEVCONTAINER_STATE_TYPE` が設定されている。FR-14 の `mounts` を書いた DevContainer で、`/devcontainer-state` がバインドマウントされる。
+- unregister → import → 再マウントの後も、`/devcontainer-state` の内容が残っている。
 - SBOM（SPDX JSON）が生成されている。成果物の SHA-256 が一致する。
 
 ## 8. 未決事項

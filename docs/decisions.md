@@ -79,6 +79,11 @@ Written for: このリポジトリの開発者と、作業するコーディン�
 | 2026-12-07 | リリースの Action は commit SHA で固定する（`actions/checkout` v7.0.1、`actions/upload-artifact` v7.0.2、`actions/download-artifact` v7.0.0）。権限は必要なジョブのみ `contents: write` | サプライチェーンの攻撃を防ぎ、権限を最小限にするため |
 | 2026-12-07 | リリースの手順（タグ、dry run、Draft、WSL 受入、公開、ロールバック、保持）は `docs/release.md` に定める。受入の結果は Release の本文か関連 Issue に記録する。未実施の項目がある場合は公開しない | 受入の証跡を残し、未確認のまま公開しないため（#17） |
 | 2026-12-07 | `jq` 1.8.2 を build-tools に追加する（単体バイナリの取得。SHA-256 は Release の `sha256sum.txt` と一致を確認して固定） | rootfs の取得でマニフェストを解析するため。Debian の apt には jq を使わない（固定版で検証するため） |
+| 2026-12-12 | DevContainer のツールの設定とキャッシュは、ステート用ディレクトリ `/devcontainer-state` で保持する。rootfs は空のディレクトリ（`vivarium`、0700）を作成する（FR-14） | コンテナのリビルドで設定とキャッシュが失われるため。従来の `/workspaces/<名前>` への保存は、DevContainer では `/workspaces` がリポジトリだけのマウントとなり、VHDX に届かないため |
+| 2026-12-12 | `/devcontainer-state` の実体はワークスペース VHDX 上の `/workspaces/.devcontainer-state` とし、`/etc/fstab` のバインドマウント（`nofail`）で手動マウントする | VHDX を増やさず、作成と保守の手順を1つに保つため。更新後も内容が残る。ワークスペースのマウントを手動とした方針（FR-06）に合わせる |
+| 2026-12-12 | `devcontainer.json` はマウント元とマウントの種類を `${localEnv:DEVCONTAINER_STATE_SOURCE:devcontainer-state}` と `${localEnv:DEVCONTAINER_STATE_TYPE:volume}` で参照する。vivarium はログインシェルの環境変数で `/devcontainer-state` と `bind` を設定する（`/etc/profile.d/`） | vivarium ではバインドマウントで永続化し、それ以外の Docker ホストでも同じ `devcontainer.json` が名前付きボリュームで動くようにするため。VSCode が環境変数を読むかは実機で要確認 |
+| 2026-12-12 | ステート用ディレクトリの中の構成と、DevContainer 内のシンボリックリンクの作成は、devcontainer-images 側で扱う | DevContainer 自体の設定は本リポジトリの対象外（§3）のため |
+| 2026-12-12 | ステート用ディレクトリに、AWS CLI の SSO キャッシュと Claude Code の認証情報が保存されることを許容する。`gh auth login` の結果は従来どおり保存しない | 毎回の再認証の手間を避けるため。保存先は利用者の VHDX に限られ、イメージやリポジトリには含まれない（NFR-01）。マニュアルで利用者に伝える |
 
 ## 計測結果（2026-12-05）
 
