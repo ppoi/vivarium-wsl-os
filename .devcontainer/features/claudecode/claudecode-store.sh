@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-
-# shellcheck source=/dev/null
-source "${ENTRYPOINT_DROPIN_MODULE_DIR}/functions"
-
-persistent-config-store .claude
+if [ -L "~/.claude" ]; then
+    return
+fi
+if [ ! -d "/devcontainer-state/claude" ]; then
+    sudo mkdir -p "/devcontainer-state/claude"
+    sudo chown $(id -u):$(id -g) "/devcontainer-state/claude"
+fi
+ln -s "/devcontainer-state/claude" ~/.claude

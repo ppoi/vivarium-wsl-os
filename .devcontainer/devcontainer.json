@@ -1,10 +1,9 @@
 {
   "name": "vivarium/wsl-os",
   "image": "ghcr.io/ppoi/devcontainer-images/base:latest",
-  "remoteUser": "vscode",
-  "containerEnv": {
-    // "PATH": "/home/vscode/.venvs/agent/bin:${PATH}"
-  },
+  "mounts": [
+    "source=${localEnv:DEVCONTAINER_STATE_SOURCE:devcontainer-state},target=/devcontainer-state,type=${localEnv:DEVCONTAINER_STATE_TYPE:volume}"
+  ],
   "features": {
     "ghcr.io/devcontainers/features/github-cli:1": {},
     "./features/claudecode": {},

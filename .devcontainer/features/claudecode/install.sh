@@ -26,16 +26,6 @@ TMP_DIR="$(runuser -u "${TARGET_USER}" -- mktemp -d)"
 source /usr/local/share/entrypoint.mod/functions
 
 
-# AWS CLI
-echo "Install AWS CLI"
-/opt/setup-tools/install-awscli.sh
-enable-entrypoint-module awscli-store.sh
-command -v aws
-aws --version
-echo "Done!"
-echo "----------"
-
-
 # Claude Code
 echo "Install Claude Code CLI"
 CLAUDE_INSTALLER="${TMP_DIR}/claude-install.sh"
