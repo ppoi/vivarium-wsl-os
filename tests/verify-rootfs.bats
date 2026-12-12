@@ -92,6 +92,45 @@ teardown() {
   [[ "$output" == *"expected 755"* ]]
 }
 
+@test "check_state_dir requires vivarium owner (1000:1000) and mode 0700" {
+  mkdir -p "${ROOTFS}/devcontainer-state"
+  chmod 0700 "${ROOTFS}/devcontainer-state"
+  if [ "$(id -u)" -eq 0 ] || [ "$(id -u)" -eq 1000 ]; then
+    chown 1000:1000 "${ROOTFS}/devcontainer-state"
+    run bash -c "source '${VERIFY_SH}'; check_state_dir '${ROOTFS}'"
+    [ "$status" -eq 0 ]
+  fi
+
+  chmod 0755 "${ROOTFS}/devcontainer-state"
+  run bash -c "source '${VERIFY_SH}'; check_state_dir '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"mode is not 0700"* || "$output" == *"owner is not vivarium"* ]]
+}
+
+@test "check_state_fstab requires the nofail bind line" {
+  printf '/workspaces/.devcontainer-state /devcontainer-state none bind,nofail 0 0\n' > "${ROOTFS}/etc/fstab"
+  run bash -c "source '${VERIFY_SH}'; check_state_fstab '${ROOTFS}'"
+  [ "$status" -eq 0 ]
+
+  printf '/workspaces/.devcontainer-state /devcontainer-state none bind 0 0\n' > "${ROOTFS}/etc/fstab"
+  run bash -c "source '${VERIFY_SH}'; check_state_fstab '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no nofail bind line"* ]]
+}
+
+@test "check_state_profile requires both DEVCONTAINER_STATE_* exports" {
+  mkdir -p "${ROOTFS}/etc/profile.d"
+  printf 'export DEVCONTAINER_STATE_SOURCE=/devcontainer-state\nexport DEVCONTAINER_STATE_TYPE=bind\n' \
+    > "${ROOTFS}/etc/profile.d/devcontainer-state.sh"
+  run bash -c "source '${VERIFY_SH}'; check_state_profile '${ROOTFS}'"
+  [ "$status" -eq 0 ]
+
+  printf 'export DEVCONTAINER_STATE_SOURCE=/devcontainer-state\n' > "${ROOTFS}/etc/profile.d/devcontainer-state.sh"
+  run bash -c "source '${VERIFY_SH}'; check_state_profile '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"DEVCONTAINER_STATE_TYPE is not set"* ]]
+}
+
 @test "scan_secrets passes a clean tree" {
   mkdir -p "${TEST_ROOT}/clean"
   echo 'nothing to see here' > "${TEST_ROOT}/clean/readme.txt"
