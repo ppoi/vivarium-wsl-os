@@ -93,32 +93,34 @@ lsblk -o NAME,SIZE,FSTYPE,LABEL
 > 注意: `mkfs.ext4` は、対象のディスクのデータをすべて消去します。デバイス名を必ず確認してから実行してください。フォーマット済みの VHDX に対して実行しないでください。
 
 ```bash
-sudo mkfs.ext4 -L vivarium-volume /dev/sdX   # /dev/sdX は lsblk で確認した名前に置き換える
+sudo mkfs.ext4 -L vivarium-volume -E root_owner=1000:1000 /dev/sdX   # /dev/sdX は lsblk で確認した名前に置き換える
 ```
+
+`-E root_owner=1000:1000` は、ファイルシステムのルートの所有者を `vivarium`（UID/GID 1000）にします。マウントした後、そのまま `vivarium` がリポジトリを clone できます。
 
 ### 2.5 `/workspaces` のマウント設定
 
-rootfs には `/workspaces` のマウントポイントが無いため、初回だけ作成します。
-
-```bash
-sudo mkdir -p /workspaces
-```
+マウントポイント `/workspaces`（所有者 `vivarium`、権限 0755）は、rootfs に作成済みです。
 
 `/etc/fstab` に、ラベル指定と `nofail` のマウント行を追加します（`nofail` は、VHDX が接続されていなくても起動を止めないためのものです）。
 
 ```bash
 echo 'LABEL=vivarium-volume /workspaces ext4 defaults,nofail 0 2' | sudo tee -a /etc/fstab
-sudo mount /workspaces
+sudo systemctl daemon-reload     # 追加した行を systemd に読み込ませる
+sudo systemctl start /workspaces
 ```
 
-マウントした直後の `/workspaces` は root の所有です。既定ユーザーがリポジトリを clone できるように、所有者を変えます。
+> 注意: マウントには `sudo mount` ではなく `sudo systemctl start` を使ってください。シェルで実行した `mount` は、そのシェルの mount namespace にだけマウントされ、Docker（systemd と同じ namespace で動く）からは見えません。DevContainer にワークスペースやステート用ディレクトリが渡らなくなります。`systemctl start` は systemd（PID 1）の側でマウントするため、シェルと Docker の両方から見えます。
+
+マウントした後の所有者を確認します。
 
 ```bash
-sudo chown vivarium:vivarium /workspaces
 ls -ld /workspaces     # 所有者が vivarium であること
 ```
 
-`/etc/fstab` には、ステート用ディレクトリの行（`/workspaces/.devcontainer-state` を `/devcontainer-state` にバインドする行）が既に含まれています。この行は `noauto` 付きで、起動時には自動でマウントされません。この行は変更しないでください。
+> 補足: `-E root_owner` を付けずにフォーマットした VHDX では、ルートが root の所有になります。その場合は、マウントした状態で一度だけ `sudo chown vivarium:vivarium /workspaces` を実行してください。所有者は VHDX に保存されるため、次回以降は不要です。
+
+`/etc/fstab` には、ステート用ディレクトリの行（`/workspaces/.devcontainer-state` を `/devcontainer-state` にバインドする行）が既に含まれています。この行は `noauto` 付きで、起動時には自動でマウントされません。この行は変更しないでください。systemd はこの行から mount unit（`devcontainer\x2dstate.mount`）を作るため、`sudo systemctl start /devcontainer-state` でマウントできます。
 
 ### 2.6 ステート用ディレクトリの作成
 
@@ -126,8 +128,9 @@ ls -ld /workspaces     # 所有者が vivarium であること
 
 ```bash
 mkdir -m 0700 /workspaces/.devcontainer-state
-sudo mount /devcontainer-state
+sudo systemctl start /devcontainer-state
 stat -c '%U %a' /devcontainer-state   # vivarium 700 であること
+sudo nsenter -t 1 -m findmnt /devcontainer-state   # Docker の側（PID 1）でもマウントされていること
 ```
 
 ## 3. 日常の利用
@@ -142,8 +145,8 @@ wsl -d vivarium
 ```
 
 ```bash
-sudo mount /workspaces
-sudo mount /devcontainer-state
+sudo systemctl start /workspaces
+sudo systemctl start /devcontainer-state
 ```
 
 ### 3.2 リポジトリの clone と DevContainer の起動
@@ -195,8 +198,8 @@ sudo mount /devcontainer-state
    ```
 
    ```bash
-   sudo mount /workspaces
-   sudo mount /devcontainer-state
+   sudo systemctl start /workspaces
+   sudo systemctl start /devcontainer-state
    ```
 
 5. `/workspaces` のリポジトリと、`/devcontainer-state` の内容が残っていることを確認します。
@@ -208,8 +211,8 @@ sudo mount /devcontainer-state
 WSL 内の作業を終えたら、マウントを解除してから WSL を停止します。
 
 ```bash
-sudo umount /devcontainer-state
-sudo umount /workspaces
+sudo systemctl stop /devcontainer-state
+sudo systemctl stop /workspaces
 ```
 
 ```powershell
@@ -240,7 +243,7 @@ wsl --mount C:\vivarium\workspace.vhdx --vhd --bare
 
 ```bash
 lsblk -o NAME,SIZE,FSTYPE,LABEL     # vivarium-volume のデバイス名を確認する
-sudo mount /workspaces
+sudo systemctl start /workspaces
 sudo resize2fs /dev/sdX             # /dev/sdX は確認した名前に置き換える
 df -h /workspaces                   # サイズが増えていること
 ```
@@ -280,12 +283,14 @@ VHDX は、削除したファイルの領域を自動では返しません。必
 
 | 症状 | 原因と対処 |
 |---|---|
-| `mount /workspaces` で `/workspaces` が見つからない | 2.5 の `sudo mkdir -p /workspaces` を実行していない |
+| `systemctl start /workspaces` で unit が見つからない（`not found`）と表示される | 2.5 の `/etc/fstab` への追加か、`sudo systemctl daemon-reload` を実行していない |
 | `wsl --mount` が `E_INVALIDARG` で失敗する | `--vhd` を付けていない。`wsl --mount <VHDX> --vhd --bare` で実行する |
 | `lsblk` に VHDX のディスクが表示されない | VHDX が接続されていない。3.1 の `wsl --mount` を実行する |
-| `mount /workspaces` で「ラベルが見つからない」と表示される | 初回フォーマット（2.4）をしていない。または、ディスクを接続していない |
-| リポジトリを `/workspaces` に clone できない（権限エラー） | `/workspaces` の所有者が root のまま。`sudo chown vivarium:vivarium /workspaces` を実行する |
-| `/devcontainer-state` が空、または内容が見えない | `sudo mount /devcontainer-state` を実行していない。`/workspaces` が先にマウントされている必要がある |
+| `systemctl start /workspaces` がしばらく待った後に失敗する | ラベル `vivarium-volume` のディスクが見つからない。初回フォーマット（2.4）をしていない。または、ディスクを接続していない。`lsblk -o NAME,LABEL` で確認する |
+| リポジトリを `/workspaces` に clone できない（権限エラー） | VHDX を `-E root_owner=1000:1000` なしでフォーマットしたため、ルートが root の所有になっている。マウントした状態で `sudo chown vivarium:vivarium /workspaces` を一度だけ実行する |
+| `/devcontainer-state` が空、または内容が見えない | `sudo systemctl start /devcontainer-state` を実行していない。`/workspaces` が先にマウントされている必要がある |
+| シェルでは見えるのに、Docker や DevContainer では `/workspaces` や `/devcontainer-state` が空に見える | `sudo mount` でマウントした（シェルの mount namespace にだけマウントされる）。`sudo umount /devcontainer-state` と `sudo umount /workspaces` で外してから、`sudo systemctl start /workspaces` と `sudo systemctl start /devcontainer-state` でマウントし直す。`sudo nsenter -t 1 -m findmnt /devcontainer-state` で、Docker の側でもマウントされていることを確認する |
+| マウントしていないのに、Docker から `/devcontainer-state` に `claude` などのファイルが見える | マウントされていない間に、DevContainer が rootfs 上のマウントポイントに書き込んだ。マウントを外した状態で `sudo nsenter -t 1 -m ls -A /devcontainer-state` で確認し、不要なら削除する。ディストリビューションを作り直した場合は消える |
 | 起動後に `docker` が動かない | `sudo systemctl start docker` を実行する |
 
 ## 8. 関連

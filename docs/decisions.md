@@ -97,6 +97,10 @@ Written for: このリポジトリの開発者と、作業するコーディン�
 | 2026-12-12 | VHDX は専用フォルダ（`C:\vivarium\distro`）の外（例: `C:\vivarium\workspace.vhdx`）に置く | `wsl --unregister` で専用フォルダの中のファイルが削除されるため。VHDX を残すため |
 | 2026-12-12 | `docs/release.md` の受入チェックリストに、要件 §7 の項目のうち表に無かったもの（FR-05 のコマンド、ロケールとタイムゾーン、`sudo` なしの docker、`/workspaces` の所有者、GCM、`/devcontainer-state`）を 13〜22 として追加する。既存の 1〜12 の番号は変えない | 0.1.0 の受入で、要件 §7 の手動確認の項目を漏れなく記録するため。段階 3 で設定ファイルを自動検証していても、実際の動作は実機でしか確かめられないため |
 | 2026-12-12 | `/devcontainer-state` の fstab の bind 行に `noauto` を付ける（#33） | 0.1.0 の受入で、起動時に systemd がこの行を `/workspaces` より先にマウントし、rootfs 上に `/workspaces/.devcontainer-state`（root、0755）を作っていたため。マウントは手動とする方針（FR-14）に合わせる |
+| 2026-12-20 | `/workspaces` と `/devcontainer-state` の Linux 側のマウントは、`sudo mount` ではなく `sudo systemctl start /workspaces` と `sudo systemctl start /devcontainer-state` で行う。要件 FR-06、FR-14、§7 の本文を変更する（人の指示による、#45） | 利用者のシェルは PID 1（systemd）と別の mount namespace にあり、シェルの `mount` は Docker から見えなかったため。`systemctl start` は PID 1 の側でマウントするため、Docker からも見える。`/workspaces` も同じ問題を抱えうるため、両方を同じ手順にする |
+| 2026-12-20 | `/etc/fstab` の行（`/workspaces` と、`noauto` の bind 行）は変えず、systemd が fstab から作る mount unit を使う。手順では unit 名（`devcontainer\x2dstate.mount`）ではなくパスを `systemctl` に渡す（#45） | fstab の行と、それを検査する `configure-state.sh`、`verify-rootfs.sh` を変えずに直せるため。unit 名のハイフンはエスケープが必要で、利用者が打ち間違えやすいため |
+| 2026-12-20 | rootfs にマウントポイント `/workspaces`（所有者 `vivarium`、0755）を作成する。2026-12-12 の決定（`mkdir` と `chown` を手動の手順とし、rootfs への組み込みは範囲外）を改める。作成は `scripts/configure-state.sh` で行い、`verify-rootfs.sh` で検証する。要件 FR-06 と §7 を変更する（人の指示による、#45。#37 の論点 1） | 初回の手動手順を減らすため。`/devcontainer-state` と同じく `vivarium` の所有とし、マウントしていない状態（#44 の簡易運用）でもそのまま使えるようにする。`configure-user.sh` は UID 1000 のファイルが `/home/vivarium` の外に無いことを検査するため、`configure-state.sh` で作る |
+| 2026-12-20 | マニュアルの VHDX のフォーマットは `mkfs.ext4 -L vivarium-volume -E root_owner=1000:1000` とし、マウント後の `chown` の手順を無くす。`root_owner` なしでフォーマット済みの VHDX は、一度だけ `chown` する（#45） | マウント中はマウントポイントではなく VHDX のルートの所有者が見えるため、rootfs の `/workspaces` だけでは clone できる状態にならない。所有者は VHDX に保存されるため、フォーマット時に決めれば以後の手順が要らない |
 
 ## 計測結果（2026-12-05）
 

@@ -52,7 +52,7 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
   - 閲覧と権限: `less`、`sudo`
   - ロケールとタイムゾーン: ロケール `C.UTF-8` と `ja_JP.UTF-8`、タイムゾーン `Asia/Tokyo`（`locales`、`tzdata`）
   - SSH クライアント、テキストエディタは導入しない（SSH は不要、編集は VSCode を使うため）
-- FR-06: rootfsにはワークスペースを含めない。ワークスペース用VHDXを `/workspaces` にマウントするための設定と手順を提供する。VHDXは可変サイズとし、最大サイズは利用者が決める。マニュアルの既定値は10GBとする。ファイルシステムは ext4 とする。マウントは手動の手順とする（Windows 側で `wsl --mount <VHDX> --vhd --bare`、Linux 側で `mount /workspaces`）。`/etc/fstab` にはラベル指定と `nofail` を設定する。ラベル名は `vivarium-volume` とする（`LABEL=vivarium-volume /workspaces ext4 defaults,nofail 0 2`）。ext4 のラベルは16バイト以内とする。起動時の自動化は、最初のリリースでは行わない。
+- FR-06: rootfsにはワークスペースを含めない。ワークスペース用VHDXを `/workspaces` にマウントするための設定と手順を提供する。rootfs に空のマウントポイント `/workspaces` を作成する。所有者は `vivarium`（UID/GID 1000）、権限は 0755 とする。マニュアルのフォーマット手順では、ファイルシステムのルートの所有者を `vivarium` にする（`mkfs.ext4 -E root_owner=1000:1000`）。VHDXは可変サイズとし、最大サイズは利用者が決める。マニュアルの既定値は10GBとする。ファイルシステムは ext4 とする。マウントは手動の手順とする（Windows 側で `wsl --mount <VHDX> --vhd --bare`、Linux 側で `systemctl start /workspaces`）。Linux 側のマウントは systemd（PID 1）の mount namespace で行い、Docker からも見えるようにする。利用者のシェルで実行する `mount` はシェルの mount namespace にしかマウントせず、Docker から見えないため、手順には使わない。`/etc/fstab` にはラベル指定と `nofail` を設定する。ラベル名は `vivarium-volume` とする（`LABEL=vivarium-volume /workspaces ext4 defaults,nofail 0 2`）。ext4 のラベルは16バイト以内とする。起動時の自動化は、最初のリリースでは行わない。
 - FR-07: 更新手順として、既存ディストリビューションのunregister、新rootfsのimport、VHDXの再マウントを行い、作業を継続できる手順を提供する。
 - FR-08: イメージ内に、バージョン、ビルド日時、ソースcommitを記録する。
 - FR-09: SBOMをSyftで SPDX（JSON）形式で生成する。CycloneDX 形式は出力しない。
@@ -62,7 +62,7 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 - FR-13: ワークスペース VHDX の保守作業をマニュアルに記載する。保守作業には、ディストリビューションの停止、ディスクのアンマウント、最大サイズの拡張（Windows 側は `diskpart` の `expand vdisk`、Linux 側は `resize2fs`）を含む。空き領域の回収は任意の保守作業とし、Linux 側の `fstrim` と、Windows 側の `diskpart`（`compact vdisk`）を基準とする。`Optimize-VHD` の手順は、実機で確認できないため記載しない。最大サイズの縮小は対象外とする。
 - FR-14: DevContainer のツールの設定とキャッシュ（AWS CLI、Claude Code、Maven、pnpm など）を、コンテナのリビルドとディストリビューションの更新をまたいで保持するため、ステート用ディレクトリを提供する。
   - rootfs に空のディレクトリ `/devcontainer-state` を作成する。所有者は `vivarium`（UID/GID 1000）、権限は 0700 とする。
-  - 実体はワークスペース VHDX 上の `/workspaces/.devcontainer-state` に置き、`/etc/fstab` のバインドマウント（`nofail,noauto`）で `/devcontainer-state` に見せる。起動時には自動でマウントしない。マウントは `/workspaces` の後に手動で行う（`mount /devcontainer-state`）。`/workspaces/.devcontainer-state` の作成は、初回のみの手動手順とする。
+  - 実体はワークスペース VHDX 上の `/workspaces/.devcontainer-state` に置き、`/etc/fstab` のバインドマウント（`nofail,noauto`）で `/devcontainer-state` に見せる。起動時には自動でマウントしない。マウントは `/workspaces` の後に手動で行う（`systemctl start /devcontainer-state`）。FR-06 と同じく、systemd（PID 1）の mount namespace でマウントし、Docker からも見えるようにする。`/workspaces/.devcontainer-state` の作成は、初回のみの手動手順とする。
   - ログインシェルで次の環境変数を設定する（`/etc/profile.d/` に置く）。DevContainer の `devcontainer.json` は、これを `${localEnv:...}` で参照する。
     - `DEVCONTAINER_STATE_SOURCE=/devcontainer-state`
     - `DEVCONTAINER_STATE_TYPE=bind`
@@ -113,10 +113,10 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 - FR-05 の各コマンド（`ip`、`ss`、`dig`、`ping`、`curl`、`openssl`、`git`、`less`、`sudo`）が実行できる。
 - ロケール `C.UTF-8` と `ja_JP.UTF-8` が使える。`Asia/Tokyo` のタイムゾーンで時刻が表示される。
 - 一般ユーザー `vivarium`（UID/GID 1000）が存在し、`sudo` をパスワードなしで実行できる。`docker` グループに所属し、`sudo` なしで `docker` を実行できる。
-- ワークスペース用 VHDX（ext4、ラベル指定）が `/workspaces` にマウントでき、所有者が `vivarium` である。
+- `/workspaces` が存在し、マウントしていない状態で所有者が `vivarium`、権限が 0755 である。ワークスペース用 VHDX（ext4、ラベル指定）が `systemctl start /workspaces` で `/workspaces` にマウントでき、所有者が `vivarium` である。Docker（PID 1 の mount namespace）からもマウント後の内容が見える。
 - 圧縮後サイズが300MB以下である（NFR-05）。
 - `git config --system credential.helper` が `wingcm` を返す。Git for Windows を導入したホストで、WSL から HTTPS の `git clone`（認証が必要なリポジトリ）と `git push` をしたときに GCM の認証が使われる。DevContainer 内の `git push` でも同様である。
-- `/devcontainer-state` が存在し、所有者が `vivarium`、権限が 0700 である。`mount /devcontainer-state` で `/workspaces/.devcontainer-state` がマウントされる。
+- `/devcontainer-state` が存在し、所有者が `vivarium`、権限が 0700 である。`systemctl start /devcontainer-state` で `/workspaces/.devcontainer-state` がマウントされ、シェルと Docker（PID 1 の mount namespace）の両方から同じ内容が見える。
 - ログインシェルで `DEVCONTAINER_STATE_SOURCE` と `DEVCONTAINER_STATE_TYPE` が設定されている。FR-14 の `mounts` を書いた DevContainer で、`/devcontainer-state` がバインドマウントされる。
 - unregister → import → 再マウントの後も、`/devcontainer-state` の内容が残っている。
 - SBOM（SPDX JSON）が生成されている。成果物の SHA-256 が一致する。

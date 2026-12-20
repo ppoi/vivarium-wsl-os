@@ -92,6 +92,25 @@ teardown() {
   [[ "$output" == *"expected 755"* ]]
 }
 
+@test "check_workspaces_dir requires vivarium owner (1000:1000) and mode 0755" {
+  run bash -c "source '${VERIFY_SH}'; check_workspaces_dir '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"missing"* ]]
+
+  mkdir -p "${ROOTFS}/workspaces"
+  chmod 0755 "${ROOTFS}/workspaces"
+  if [ "$(id -u)" -eq 0 ] || [ "$(id -u)" -eq 1000 ]; then
+    chown 1000:1000 "${ROOTFS}/workspaces"
+    run bash -c "source '${VERIFY_SH}'; check_workspaces_dir '${ROOTFS}'"
+    [ "$status" -eq 0 ]
+  fi
+
+  chmod 0700 "${ROOTFS}/workspaces"
+  run bash -c "source '${VERIFY_SH}'; check_workspaces_dir '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"mode is not 0755"* || "$output" == *"owner is not vivarium"* ]]
+}
+
 @test "check_state_dir requires vivarium owner (1000:1000) and mode 0700" {
   mkdir -p "${ROOTFS}/devcontainer-state"
   chmod 0700 "${ROOTFS}/devcontainer-state"

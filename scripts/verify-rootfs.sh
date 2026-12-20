@@ -196,6 +196,15 @@ check_root_mode() {
   [[ "$(stat -c %a "$1")" == "755" ]] || { echo "rootfs root is $(stat -c %a "$1"), expected 755"; return 1; }
 }
 
+# check_workspaces_dir <rootfs>: the /workspaces mount point is owned by vivarium (1000:1000) with
+# mode 0755 (FR-06, #45).
+check_workspaces_dir() {
+  local d="${1}/workspaces"
+  [[ -d "$d" ]] || { echo "missing ${d}"; return 1; }
+  [[ "$(stat -c %u:%g "$d")" == "1000:1000" ]] || { echo "owner is not vivarium (1000:1000)"; return 1; }
+  [[ "$(stat -c %a "$d")" == "755" ]] || { echo "mode is not 0755"; return 1; }
+}
+
 # check_state_dir <rootfs>: /devcontainer-state is owned by vivarium (1000:1000) with mode 0700 (FR-14).
 check_state_dir() {
   local d="${1}/devcontainer-state"
@@ -331,6 +340,7 @@ main() {
   run_check "systemd user-session packages installed (FR-03, #25)" check_session_packages "$TREE"
   run_check "pam_systemd configured (#25)" check_pam_systemd "$TREE"
   run_check "rootfs root is 0755 so WSL users can reach / (#25)" check_root_mode "$TREE"
+  run_check "/workspaces owner vivarium, mode 0755 (FR-06, #45)" check_workspaces_dir "$TREE"
   run_check "/devcontainer-state owner vivarium, mode 0700 (FR-14, #33)" check_state_dir "$TREE"
   run_check "fstab bind line for /devcontainer-state with nofail,noauto (FR-14, #33)" check_state_fstab "$TREE"
   run_check "profile.d sets DEVCONTAINER_STATE_* (FR-14, #33)" check_state_profile "$TREE"
