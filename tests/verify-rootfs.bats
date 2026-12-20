@@ -187,7 +187,10 @@ teardown() {
 
 @test "scan_secrets fails a tree that contains a secret" {
   mkdir -p "${TEST_ROOT}/dirty"
-  printf 'aws_secret_access_key = "wJalrXUtnFEMIK7MDENGbPxRfiCYzaZ9Q3nX8Lpd"\n' > "${TEST_ROOT}/dirty/creds.txt"
+  # Assembled at run time, so this file never holds the fake secret whole (see #30).
+  local name="aws_secret_access""_key"
+  local value="wJalrXUtnFEMI""K7MDENGbPxRfi""CYzaZ9Q3nX8Lpd"
+  printf '%s = "%s"\n' "$name" "$value" > "${TEST_ROOT}/dirty/creds.txt"
   run bash -c "source '${VERIFY_SH}'; TMP='${TEST_ROOT}'; scan_secrets '${TEST_ROOT}/dirty'"
   [ "$status" -ne 0 ]
   [[ "$output" == *"gitleaks reported findings"* ]]

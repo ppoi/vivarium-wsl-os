@@ -1,0 +1,9 @@
+title = "vivarium repository secret scan"
+
+# Used by scripts/scan-repo-secrets.sh for the commits of a pull request (#30). The gitleaks
+# default rules, with no allowlist. The rootfs allowlist (config/gitleaks.toml) is for a file in
+# the Ubuntu base image and does not apply here. Add an allowlist only for a confirmed false
+# positive, as narrowly as possible, and record it in docs/decisions.md.
+
+[extend]
+useDefault = true

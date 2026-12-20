@@ -41,18 +41,26 @@ git ls-files -z '*.sh' | xargs -0 -r -n1 bash -n
 git ls-files -z '*.sh' | xargs -0 -r shellcheck --external-sources
 actionlint
 bats tests/
+git fetch origin main && bash scripts/scan-repo-secrets.sh origin/main HEAD
 ```
 
 - 検査対象は git の管理下にあるファイルです。新規ファイルは `git add` してから検査します。
 - `actionlint` は、`.github/workflows/` 以下のワークフローを検査します。
 - `bats tests/` は、ネットワークを使わないテストです。
+- `scan-repo-secrets.sh` は、`<base>..<head>` のコミット（`git log` の範囲）を gitleaks で検査します。コミットしていない変更は対象外なので、コミットしてから実行します。CI では、PR の base と head のコミットを渡します。
+  - 設定は `config/gitleaks-repo.toml`（gitleaks の既定のルール、許可なし）です。rootfs 用の `config/gitleaks.toml` は使いません。
+  - 行末の `gitleaks:allow` は無視します。リポジトリに `.gitleaksignore` があると失敗します。どちらも、PR の中で検出を隠せてしまうためです。
+  - テストで仮の秘密情報が必要な場合は、文字列を分割して実行時に組み立て、ファイルに完全な形で書かないでください（`tests/scan-repo-secrets.bats` の `fake_secret_line`）。
 
 | ローカルのコマンド | CI の step |
 |---|---|
+| `scan-repo-secrets.sh` | Secret scan of the pull request commits (gitleaks) |
 | `bash -n`（`*.sh`） | Syntax check shell scripts |
 | `shellcheck --external-sources`（`*.sh`） | ShellCheck |
 | `actionlint` | actionlint |
 | `bats tests/` | Unit tests (bats) |
+
+GitHub Actions の更新は、Dependabot（`.github/dependabot.yml`）が週に1回、まとめて1つの PR で提案します。公開から 7 日たった版だけが対象です。Dependabot の PR は自動でマージせず、人がレビューしてからマージします。build-tools の `install.sh` で固定したツールは、Dependabot の対象外です。
 
 ローカル検査は、rootfs の構築と成果物の検証を含みません。成果物の検証（段階 3）は、次のコマンドで行います（root が必要。DevContainer で実行できる）。
 

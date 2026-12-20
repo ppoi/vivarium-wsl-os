@@ -11,7 +11,7 @@ Written for: このプロジェクトの開発者（人）とコーディング�
 | 要件 | 人 | `docs/requirements.md` をPRで更新する |
 | Issue化 | エージェントが草案、人が承認 | 要件を小さなIssueに分解する。1 Issue = 1 PR を目安にする |
 | 実装 | エージェント | `issue-<番号>-<概要>` ブランチで実装し、ローカル検査を実行する。PRを作成する（本文に `Closes #番号` と検査結果を書く） |
-| CI | GitHub Actions | PRでShellCheck・actionlintなどの軽い検査のみ実行する。イメージのフルビルドはPRでは行わない |
+| CI | GitHub Actions | PRでShellCheck・actionlint・PRのコミットの秘密情報の検査（gitleaks）などの軽い検査のみ実行する。イメージのフルビルドはPRでは行わない。Actions の更新は Dependabot が PR で提案し、人がレビューしてマージする |
 | レビュー・統合 | 人 | レビューして squash merge する。エージェントはマージしない |
 | リリース | 人 + Actions | 人が `main` 上にタグ `X.Y.Z` を作成する → Actionsを手動実行する（入力: タグ） → rootfs・SBOM・チェックサムを生成し、Draft の GitHub Release に添付する |
 | 受入 | 人（Windows/WSL） | 受入チェックリスト（`requirements.md` 第7章）を手動で実施する。合格後に Release を Publish する |
