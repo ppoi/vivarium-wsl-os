@@ -101,6 +101,7 @@ Written for: このリポジトリの開発者と、作業するコーディン�
 | 2026-12-20 | `/etc/fstab` の行（`/workspaces` と、`noauto` の bind 行）は変えず、systemd が fstab から作る mount unit を使う。手順では unit 名（`devcontainer\x2dstate.mount`）ではなくパスを `systemctl` に渡す（#45） | fstab の行と、それを検査する `configure-state.sh`、`verify-rootfs.sh` を変えずに直せるため。unit 名のハイフンはエスケープが必要で、利用者が打ち間違えやすいため |
 | 2026-12-20 | rootfs にマウントポイント `/workspaces`（所有者 `vivarium`、0755）を作成する。2026-12-12 の決定（`mkdir` と `chown` を手動の手順とし、rootfs への組み込みは範囲外）を改める。作成は `scripts/configure-state.sh` で行い、`verify-rootfs.sh` で検証する。要件 FR-06 と §7 を変更する（人の指示による、#45。#37 の論点 1） | 初回の手動手順を減らすため。`/devcontainer-state` と同じく `vivarium` の所有とし、マウントしていない状態（#44 の簡易運用）でもそのまま使えるようにする。`configure-user.sh` は UID 1000 のファイルが `/home/vivarium` の外に無いことを検査するため、`configure-state.sh` で作る |
 | 2026-12-20 | マニュアルの VHDX のフォーマットは `mkfs.ext4 -L vivarium-volume -E root_owner=1000:1000` とし、マウント後の `chown` の手順を無くす。`root_owner` なしでフォーマット済みの VHDX は、一度だけ `chown` する（#45） | マウント中はマウントポイントではなく VHDX のルートの所有者が見えるため、rootfs の `/workspaces` だけでは clone できる状態にならない。所有者は VHDX に保存されるため、フォーマット時に決めれば以後の手順が要らない |
+| 2026-12-20 | ワークスペース VHDX を使わない「簡易運用」を利用者の選択肢として認め、手順を `docs/user-guide-simple.md` に定める。`/workspaces` と `/devcontainer-state` は rootfs に作成済みのディレクトリをそのまま使う。通常運用の要件（FR-06、FR-14）と rootfs、スクリプトは変えない（#44） | 試用や小規模な利用では、VHDX の作成、フォーマット、起動のたびの `wsl --mount` と `systemctl start` が負担になるため。rootfs に `/workspaces`（#45）と `/devcontainer-state` があるため、追加の構成なしで成り立つ。`wsl --unregister` でデータが消えるため、マニュアルでバックアップと復元を必須の手順とする |
 
 ## 計測結果（2026-12-05）
 
