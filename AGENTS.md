@@ -61,7 +61,9 @@ git ls-files -z '*.sh' | xargs -0 -r -n1 bash -n
 git ls-files -z '*.sh' | xargs -0 -r shellcheck --external-sources
 actionlint
 bats tests/
+git fetch origin main && bash scripts/scan-repo-secrets.sh origin/main HEAD
 ```
 
 - 検査対象は git の管理下にあるファイル。新規ファイルは `git add` してから検査する。
+- 最後の秘密情報の検査（gitleaks）は、`origin/main` から `HEAD` までのコミットが対象。コミットしてから実行する。
 - いずれかが失敗した場合は、原因を直してから再実行する。検査を無効化したり、対象から外したりしない。

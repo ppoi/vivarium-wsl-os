@@ -1,0 +1,23 @@
+# Update proposals for the GitHub Actions pinned by commit SHA in .github/workflows/ (#30).
+# Dependabot updates the SHA and the version comment. Its pull requests are never merged
+# automatically: a person reviews and merges them (docs/development-process.md).
+# The tools pinned in .devcontainer/features/build-tools/install.sh are not covered.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    # Propose a release only after it has been public for 7 days, so that a compromised release
+    # is more likely to be found and withdrawn before it is proposed.
+    cooldown:
+      default-days: 7
+    # One pull request for all action updates of the week.
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    open-pull-requests-limit: 5
