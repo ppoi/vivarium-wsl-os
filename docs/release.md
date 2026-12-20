@@ -95,19 +95,19 @@ Windows の WSL で、Draft の `tar.gz` を使って確認します。ここに
 | 7 | buildx と compose が動作する | `docker buildx version`、`docker compose version` | |
 | 8 | VSCode で DevContainer を開ける（git clone の後、Reopen in Container） | VSCode の「Reopen in Container」 | |
 | 9 | `wsl --shutdown` の後に再起動して、3〜7 が再現する | `wsl --shutdown` の後に `wsl -d vivarium` | |
-| 10 | ワークスペース用 VHDX をマウントでき、データが残っている | `wsl --mount <VHDX> --vhd --bare`、`sudo systemctl start /workspaces` | |
+| 10 | VHDX を接続してから起動すると、ワークスペース用 VHDX が `/workspaces` に自動でマウントされ、データが残っている | `wsl --mount <VHDX> --vhd --bare` の後に `wsl -d vivarium`、`findmnt /workspaces` | |
 | 11 | unregister → import → VHDX の再マウントの後も、データが残っている | `wsl --unregister vivarium` の後に、import と再マウント | |
 | 12 | SBOM（SPDX JSON）が生成されている | 添付の `.spdx.json` を開いて確認 | |
 | 13 | FR-05 のコマンドが実行でき、ロケールとタイムゾーンが正しい | `ip -V`、`ss -V`、`dig -v`、`ping -V`、`curl --version`、`openssl version`、`git --version`、`less --version`、`sudo -V`、`locale -a`（`C.utf8` と `ja_JP.utf8`）、`date`（JST） | |
 | 14 | `vivarium` が `docker` グループに所属し、`sudo` なしで `docker` を実行できる | `id -nG`、`docker run --rm hello-world`（`sudo` を付けない） | |
-| 15 | 起動直後（マウント前）の `/workspaces` の所有者が `vivarium`、権限が 0755 である。ワークスペース用 VHDX（ext4、ラベル `vivarium-volume`）が `/workspaces` にマウントされ、所有者が `vivarium` である | 起動直後に `findmnt /workspaces`（何も出ない）と `stat -c '%U %a' /workspaces`（`vivarium 755`）、マウントの後に `findmnt -no SOURCE,FSTYPE,LABEL /workspaces`、`ls -ld /workspaces` | |
+| 15 | VHDX を接続せずに起動したとき、`/workspaces` の所有者が `vivarium`、権限が 0755 である。ワークスペース用 VHDX（ext4、ラベル `vivarium-volume`）を接続してから起動すると `/workspaces` にマウントされ、所有者が `vivarium` である。シェルと Docker の両方から同じ内容が見える | 接続せずに起動して `findmnt /workspaces`（何も出ない）と `stat -c '%U %a' /workspaces`（`vivarium 755`）。接続してから起動して `findmnt -no SOURCE,FSTYPE /workspaces`、`ls -ld /workspaces`、`ls -A /workspaces` と `docker run --rm -v /workspaces:/w debian:trixie ls -A /w`（同じ内容） | |
 | 16 | `credential.helper` が `wingcm` である | `git config --system credential.helper` | |
 | 17 | WSL から、認証が必要なリポジトリの HTTPS の `git clone` と `git push` で、GCM の認証が使われる（Git for Windows を導入したホスト） | `git clone https://...`、`git push` | |
-| 18 | 起動直後は `/devcontainer-state` がマウントされておらず、所有者が `vivarium`、権限が 0700 である。`/workspaces` の後に `/workspaces/.devcontainer-state` をマウントでき、マウント後も `vivarium 700` である。マウント後の内容が、シェルと Docker（PID 1 の mount namespace）の両方から同じに見える | 起動直後に `findmnt /devcontainer-state`（何も出ない）と `stat -c '%U %a' /devcontainer-state`、`sudo systemctl start /workspaces` と `sudo systemctl start /devcontainer-state` の後に `findmnt /devcontainer-state` と `stat -c '%U %a' /devcontainer-state`。Docker の側では `sudo nsenter -t 1 -m findmnt /workspaces` と `sudo nsenter -t 1 -m findmnt /devcontainer-state`（どちらも出る）と `docker run --rm -v /devcontainer-state:/s debian:trixie ls -A /s`（シェルの `ls -A /devcontainer-state` と同じ内容） | |
-| 19 | ログインシェルで `DEVCONTAINER_STATE_SOURCE` と `DEVCONTAINER_STATE_TYPE` が設定されている | `bash -lc 'echo $DEVCONTAINER_STATE_SOURCE $DEVCONTAINER_STATE_TYPE'`（`/devcontainer-state bind`） | |
-| 20 | FR-14 の `mounts` を書いた DevContainer で、`/devcontainer-state` がバインドマウントされる | DevContainer の中で `findmnt /devcontainer-state` と `ls -A /devcontainer-state`（WSL のシェルの `ls -A /devcontainer-state` と同じ内容） | |
+| 18 | rootfs に `/devcontainer-state` が無く、`/etc/fstab` に `/devcontainer-state` の行が無い。VHDX を接続せずに起動しても、起動が止まらず、rootfs 上に何も作られない（`systemctl --failed` と起動にかかる時間も記録する） | `ls -ld /devcontainer-state`（無い）、`grep devcontainer-state /etc/fstab`（何も出ない）。接続せずに起動して `ls -A /workspaces`（空）、`systemctl --failed`、2 分後に `systemd-analyze` | |
+| 19 | ログインシェルで `DEVCONTAINER_STATE_SOURCE` と `DEVCONTAINER_STATE_TYPE` が設定されている | `bash -lc 'echo $DEVCONTAINER_STATE_SOURCE $DEVCONTAINER_STATE_TYPE'`（`/workspaces/.devcontainer-state bind`） | |
+| 20 | FR-14 の `mounts` を書いた DevContainer で、コンテナ内の `/devcontainer-state` に `/workspaces/.devcontainer-state` の内容が見え、書き込める。VHDX を接続せずに起動した場合、DevContainer の起動がマウント元が無いというエラーで止まる | DevContainer の中で `findmnt /devcontainer-state` と `ls -A /devcontainer-state`（WSL のシェルの `ls -A /workspaces/.devcontainer-state` と同じ内容）、`touch /devcontainer-state/x && rm /devcontainer-state/x`。VHDX を接続せずに起動して「Reopen in Container」 | |
 | 21 | DevContainer の中の `git push` で、GCM の認証が使われる | DevContainer の中で `git push` | |
-| 22 | unregister → import → 再マウントの後も、`/devcontainer-state` の内容が残っている | 11 と同じ手順の後に、`sudo systemctl start /devcontainer-state` で内容を確認 | |
+| 22 | unregister → import → VHDX の接続の後も、`/workspaces/.devcontainer-state` の内容が残っている | 11 と同じ手順の後に、`ls -A /workspaces/.devcontainer-state` で内容を確認 | |
 
 ### 記録の例
 
@@ -134,7 +134,7 @@ wsl --import vivarium <専用フォルダ> <前の版の tar.gz>
 wsl --mount <VHDX> --vhd --bare
 ```
 
-その後、`wsl -d vivarium` で `sudo systemctl start /workspaces` と `sudo systemctl start /devcontainer-state` を行います。
+VHDX を接続してから `wsl -d vivarium` で起動すると、`/workspaces` が自動でマウントされます。戻す先の版が、ステート用ディレクトリを `/devcontainer-state` にバインドマウントしていた版（0.1.0 など）の場合は、その版の利用マニュアルの手順に従ってください（`/workspaces/.devcontainer-state` のデータはそのまま使えます）。
 
 注意点は次のとおりです。
 

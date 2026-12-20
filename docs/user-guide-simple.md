@@ -4,7 +4,7 @@ Written for: vivarium の WSL ディストリビューションを、ワーク�
 
 > 状態: 簡易運用の手順は、実機で確認していない。確認が必要な箇所には「（要実機確認）」と付けている。通常運用の手順は [user-guide.md](user-guide.md) を参照する。
 
-この文書は、Windows 上の WSL ディストリビューション `vivarium` を、`/workspaces` と `/devcontainer-state` をディストリビューション内の通常のディレクトリとして使う構成（簡易運用）で導入、利用、更新、保守する手順を扱います。ワークスペース VHDX の作成、フォーマット、マウントは行いません。
+この文書は、Windows 上の WSL ディストリビューション `vivarium` を、`/workspaces`（ステート用ディレクトリ `/workspaces/.devcontainer-state` を含む）をディストリビューション内の通常のディレクトリとして使う構成（簡易運用）で導入、利用、更新、保守する手順を扱います。ワークスペース VHDX の作成、フォーマット、接続は行いません。
 
 ## 0. 前提と注意
 
@@ -13,10 +13,10 @@ Written for: vivarium の WSL ディストリビューションを、ワーク�
 - 既定ユーザー `vivarium` は、次の権限を持ちます。どちらも root 相当の権限です。
   - `docker` グループに所属する。
   - `sudo` をパスワードなし（NOPASSWD）で実行できる。
-- **`/workspaces` と `/devcontainer-state` は、ディストリビューションの仮想ディスク（例: `C:\vivarium\distro\ext4.vhdx`）の中に置かれます。** 別のボリュームではありません。
-- **`wsl --unregister vivarium` を実行すると、`/workspaces` と `/devcontainer-state` もすべて消えます。** 更新の前には、必ず 4 章のバックアップを取ってください。
+- **`/workspaces` は、ディストリビューションの仮想ディスク（例: `C:\vivarium\distro\ext4.vhdx`）の中に置かれます。** 別のボリュームではありません。
+- **`wsl --unregister vivarium` を実行すると、`/workspaces`（ステート用ディレクトリを含む）もすべて消えます。** 更新の前には、必ず 4 章のバックアップを取ってください。
 - コンテナ、イメージ、Docker のボリューム（`/var/lib/docker`）も、unregister で失われます。
-- `/devcontainer-state` には、AWS CLI の SSO キャッシュや Claude Code の認証情報が保存されることがあります。これらはバックアップファイルにも含まれます。`gh auth login` の結果は保存されません。
+- ステート用ディレクトリ `/workspaces/.devcontainer-state`（DevContainer の中では `/devcontainer-state`）には、AWS CLI の SSO キャッシュや Claude Code の認証情報が保存されることがあります。これらはバックアップファイルにも含まれます。`gh auth login` の結果は保存されません。
 
 ## 1. 用語
 
@@ -25,19 +25,18 @@ Written for: vivarium の WSL ディストリビューションを、ワーク�
 | rootfs | 配布される `vivarium-wsl-<バージョン>-ubuntu-26.04-amd64.tar.gz`。OS と Docker 一式を含む。ワークスペースは含まない |
 | ディストリビューション | `wsl --import` で作られた `vivarium`。rootfs から作られる |
 | 専用フォルダ | ディストリビューションのファイル（`ext4.vhdx`）を置くフォルダ（例: `C:\vivarium\distro`） |
-| バックアップフォルダ | `/workspaces` と `/devcontainer-state` の tar を置く Windows 側のフォルダ（例: `C:\vivarium\backup`）。専用フォルダの外に置く |
+| バックアップフォルダ | `/workspaces` の tar を置く Windows 側のフォルダ（例: `C:\vivarium\backup`）。専用フォルダの外に置く |
 
 ### 1.1 通常運用（ワークスペース VHDX）との違い
 
 | 項目 | 通常運用 | 簡易運用 |
 |---|---|---|
 | ワークスペース VHDX の作成とフォーマット | 行う | 行わない |
-| `/etc/fstab` の `LABEL=vivarium-volume` の行 | 追加する | 追加しない |
-| `/workspaces` | rootfs に作成済みのマウントポイントに VHDX をマウントする | rootfs に作成済みの `/workspaces` をそのまま使う |
-| `/devcontainer-state` の実体 | VHDX 上の `/workspaces/.devcontainer-state` をバインドマウント | rootfs に作成済みの `/devcontainer-state` をそのまま使う |
-| 起動のたびの `wsl --mount` と `sudo systemctl start` | 行う | 行わない |
-| 更新時の `/workspaces` と `/devcontainer-state` | VHDX に残る | 消える。バックアップと復元が必要 |
-
+| `/etc/fstab` の `LABEL=vivarium-volume` の行（rootfs に入っている） | そのまま使う | コメントにする（任意、2.5） |
+| `/workspaces` | rootfs のマウントポイントに、起動時に VHDX がマウントされる | rootfs の `/workspaces` をそのまま使う |
+| ステート用ディレクトリ `/workspaces/.devcontainer-state` | VHDX の上にある | rootfs の上にある |
+| 起動のたびの `wsl --mount` | 行う | 行わない |
+| 更新時の `/workspaces` | VHDX に残る | 消える。バックアップと復元が必要 |
 ## 2. 初回の導入
 
 ### 2.1 rootfs の取得と検証
@@ -84,38 +83,32 @@ sudo chown vivarium:vivarium /workspaces
 sudo chmod 0755 /workspaces
 ```
 
-### 2.4 `/devcontainer-state` の確認
+### 2.4 ステート用ディレクトリの作成
 
-`/devcontainer-state` は rootfs に作成済みです（所有者 `vivarium`（UID/GID 1000）、権限 0700）。作り直す必要はありません。確認だけ行います。
-
-```bash
-stat -c '%U:%G %a' /devcontainer-state   # vivarium:vivarium 700 であること
-```
-
-違う場合は、次で直します。
+DevContainer のツールの設定とキャッシュは、`/workspaces/.devcontainer-state` に保存します。DevContainer は、このディレクトリをコンテナ内の `/devcontainer-state` にマウントします（3.3）。初回だけ作成します。
 
 ```bash
-sudo chown vivarium:vivarium /devcontainer-state
-sudo chmod 0700 /devcontainer-state
+mkdir -m 0700 /workspaces/.devcontainer-state
+stat -c '%U:%G %a' /workspaces/.devcontainer-state   # vivarium:vivarium 700 であること
 ```
 
-### 2.5 `/etc/fstab` のバインド行を無効にする
+### 2.5 `/etc/fstab` の `/workspaces` の行を無効にする（任意）
 
 rootfs の `/etc/fstab` には、通常運用のための次の行が入っています。
 
 ```text
-/workspaces/.devcontainer-state /devcontainer-state none bind,nofail,noauto 0 0
+LABEL=vivarium-volume /workspaces ext4 defaults,nofail 0 2
 ```
 
-`noauto` が付いているため、起動時には何もしません。そのままでも動きます。ただし、誤って `sudo systemctl start /devcontainer-state`（通常運用のマウント手順）や `sudo mount /devcontainer-state` を実行すると、`/devcontainer-state` の中身が隠れることがあります。簡易運用では使わないので、行をコメントにしておくことを勧めます。
+`nofail` が付いているため、VHDX が無くても起動は止まらず、そのままでも動きます。ただし、次の理由から、行をコメントにしておくことを勧めます。
+
+- ラベル `vivarium-volume` のディスクを誤って接続したまま起動すると、そのディスクが `/workspaces` にマウントされ、簡易運用のデータが見えなくなる。
+- 起動のたびに systemd がこの行のディスクを待ち、約 90 秒後に失敗した unit として記録する（要実機確認）。
 
 ```bash
-sudo sed -i 's|^/workspaces/\.devcontainer-state /devcontainer-state |# &|' /etc/fstab
-grep devcontainer-state /etc/fstab   # 行頭に # が付いていること
-sudo systemctl daemon-reload
+sudo sed -i 's|^LABEL=vivarium-volume /workspaces |# &|' /etc/fstab
+grep ' /workspaces ' /etc/fstab   # 行頭に # が付いていること
 ```
-
-> 補足: vivarium の rootfs には、ワークスペースのマウントに関する systemd のユニットは、この fstab の行から作られるもの（`devcontainer\x2dstate.mount`）しかありません。`/workspaces` の行は fstab に追加しないので、起動時に失敗するマウントはありません。
 
 ### 2.6 Docker の確認
 
@@ -133,8 +126,7 @@ docker run --rm hello-world   # sudo なしで実行できること
 wsl -d vivarium
 ```
 
-`wsl --mount` と `sudo systemctl start`（通常運用のマウント手順）は不要です。
-
+`wsl --mount`（通常運用の VHDX の接続）は不要です。
 ### 3.2 リポジトリの clone と DevContainer の起動
 
 1. WSL 内の `/workspaces` 配下にリポジトリを clone します。
@@ -157,10 +149,10 @@ wsl -d vivarium
 ]
 ```
 
-vivarium のログインシェルは、`/etc/profile.d/devcontainer-state.sh` で次の環境変数を設定します。簡易運用でも `/devcontainer-state` は存在するので、このディレクトリがそのままコンテナにバインドされます。
+vivarium のログインシェルは、`/etc/profile.d/devcontainer-state.sh` で次の環境変数を設定します。簡易運用でも `/workspaces/.devcontainer-state` は存在するので、このディレクトリがそのままコンテナにバインドされます。
 
 ```bash
-export DEVCONTAINER_STATE_SOURCE=/devcontainer-state
+export DEVCONTAINER_STATE_SOURCE=/workspaces/.devcontainer-state
 export DEVCONTAINER_STATE_TYPE=bind
 ```
 
@@ -176,21 +168,21 @@ wsl --shutdown
 
 ## 4. バックアップ
 
-`/workspaces` と `/devcontainer-state` を、Windows 側のバックアップフォルダに tar で保存します。保存先は専用フォルダ（`C:\vivarium\distro`）の外にしてください。
+`/workspaces`（ステート用ディレクトリを含む）を、Windows 側のバックアップフォルダに tar で保存します。保存先は専用フォルダ（`C:\vivarium\distro`）の外にしてください。
 
 ```bash
 mkdir -p /mnt/c/vivarium/backup
-sudo tar -C / --numeric-owner -czpf /mnt/c/vivarium/backup/vivarium-data-$(date +%Y%m%d).tar.gz workspaces devcontainer-state
+sudo tar -C / --numeric-owner -czpf /mnt/c/vivarium/backup/vivarium-data-$(date +%Y%m%d).tar.gz workspaces
 ls -lh /mnt/c/vivarium/backup/
 ```
 
-- `--numeric-owner` と `-p` で、所有者（1000:1000）と権限（`/devcontainer-state` の 0700）を保ちます。
-- このファイルには `/devcontainer-state` の認証情報が含まれます。共有フォルダやクラウド同期のフォルダには置かないでください。
+- `--numeric-owner` と `-p` で、所有者（1000:1000）と権限（`/workspaces/.devcontainer-state` の 0700）を保ちます。
+- このファイルにはステート用ディレクトリの認証情報が含まれます。共有フォルダやクラウド同期のフォルダには置かないでください。
 - リポジトリの変更は、こまめに push しておくのが最も確実です。
 
 ## 5. 更新
 
-新しい版の rootfs に更新するときは、ディストリビューションを作り直します。**`/workspaces` と `/devcontainer-state` も消えるため、必ず先にバックアップを取ります。**
+新しい版の rootfs に更新するときは、ディストリビューションを作り直します。**`/workspaces` も消えるため、必ず先にバックアップを取ります。**
 
 1. 未 push の変更が無いことを確認し、4 章の手順でバックアップを取ります。
 2. 新しい版の tar.gz を用意し、2.1 の手順で SHA-256 を照合します。
@@ -202,29 +194,74 @@ ls -lh /mnt/c/vivarium/backup/
    wsl -d vivarium
    ```
 
-4. 2.5（fstab の行を無効にする）をもう一度行います。新しい rootfs では、fstab の行が元に戻っているためです。`/workspaces` は新しい rootfs にも作成済みなので、作り直す必要はありません（2.3 で確認します）。
+4. 2.5（fstab の行を無効にする）を行った場合は、もう一度行います。新しい rootfs では、fstab の行が元に戻っているためです。
 5. バックアップを復元します（`<日付>` は手順 1 のファイル名に合わせます）。
 
    ```bash
-   sudo tar -C / --numeric-owner -xzpf /mnt/c/vivarium/backup/vivarium-data-<日付>.tar.gz
-   ls -ld /workspaces /devcontainer-state   # どちらも vivarium の所有、/devcontainer-state は 700 であること
+   sudo tar -C / --numeric-owner -xzpf /mnt/c/vivarium/backup/vivarium-data-<日付>.tar.gz workspaces
+   stat -c '%U:%G %a' /workspaces/.devcontainer-state   # vivarium:vivarium 700 であること
    ```
 
-6. `/workspaces` のリポジトリと、`/devcontainer-state` の内容が戻っていることを確認します。
+6. `/workspaces` のリポジトリと、`/workspaces/.devcontainer-state` の内容が戻っていることを確認します。
+
+### 5.1 ステート用ディレクトリが `/devcontainer-state` だった版のバックアップを復元する場合
+
+以前の版（0.1.0 など）の簡易運用では、ステート用ディレクトリは rootfs の `/devcontainer-state` でした。そのころのバックアップには、`workspaces` と並んで `devcontainer-state` が入っています。手順 5 の後に、次で `/workspaces/.devcontainer-state` へ移します（`/workspaces/.devcontainer-state` がまだ無い場合）。
+
+```bash
+mkdir -p /tmp/restore
+sudo tar -C /tmp/restore --numeric-owner -xzpf /mnt/c/vivarium/backup/vivarium-data-<日付>.tar.gz devcontainer-state
+sudo mv /tmp/restore/devcontainer-state /workspaces/.devcontainer-state
+stat -c '%U:%G %a' /workspaces/.devcontainer-state   # vivarium:vivarium 700 であること
+```
+
+更新の後、VSCode を再起動してから DevContainer をリビルドしてください（VSCode が新しい環境変数を読むため）。
 
 ## 6. 保守と注意
 
 - `docker` グループと NOPASSWD の `sudo` は、どちらも root 相当の権限です。信頼できない人にディストリビューションを使わせないでください。
 - 容量は、ディストリビューションの仮想ディスク（`ext4.vhdx`）を Docker のイメージやボリュームと共有します。削除したファイルの領域は、自動では Windows に返りません。回収の方法は WSL の版によって異なるため、この文書では扱いません（要実機確認）。
-- `/workspaces` と `/devcontainer-state` は別ボリュームではありません。ディストリビューションの破損や、誤った `wsl --unregister` で一緒に失われます。定期的に 4 章のバックアップを取ってください。
+- `/workspaces` は別ボリュームではありません。ディストリビューションの破損や、誤った `wsl --unregister` で一緒に失われます。定期的に 4 章のバックアップを取ってください。
 - ワークスペースの内容（業務データ、認証情報）は rootfs に含まれません。バックアップファイルの保管と、その持ち出しに注意してください。
 
 ### 6.1 通常運用（ワークスペース VHDX）へ移る場合
 
 1. 4 章の手順でバックアップを取ります。
-2. 通常運用の手順（[user-guide.md](user-guide.md) の 2.3〜2.6）で VHDX を作成し（`mkfs.ext4 -L vivarium-volume -E root_owner=1000:1000`）、`sudo systemctl start /workspaces` でマウントします。その前に、2.5 でコメントにした fstab の行を元に戻し、`sudo systemctl daemon-reload` を実行します。
-3. バックアップから `workspaces` の中身を VHDX 上の `/workspaces` に、`devcontainer-state` の中身を `/workspaces/.devcontainer-state` に展開し、`sudo systemctl start /devcontainer-state` を実行します。
-4. マウントの下には、rootfs 上の `/workspaces` と `/devcontainer-state` の元の内容が隠れて残り、ディストリビューションの仮想ディスクの容量を使い続けます。VHDX 上の内容を確認した後、容量を空けたい場合は、`sudo systemctl stop /devcontainer-state` と `sudo systemctl stop /workspaces` でマウントを外してから、rootfs 上の両ディレクトリの中身を削除します（ディレクトリ自体はマウントポイントなので残します）。
+2. 通常運用の手順（[user-guide.md](user-guide.md) の 2.3〜2.4）で VHDX を作成し、フォーマットします（`mkfs.ext4 -L vivarium-volume -E root_owner=1000:1000`）。
+3. 2.5 でコメントにした fstab の行を元に戻します。
+
+   ```bash
+   sudo sed -i 's|^# \(LABEL=vivarium-volume /workspaces \)|\1|' /etc/fstab
+   ```
+
+4. 停止し、VHDX を接続してから起動します。`/workspaces` に VHDX がマウントされます。
+
+   ```powershell
+   wsl --terminate vivarium
+   wsl --mount C:\vivarium\workspace.vhdx --vhd --bare
+   wsl -d vivarium
+   ```
+
+5. `findmnt /workspaces` で VHDX がマウントされていることを確かめてから、バックアップを VHDX 上に展開します。ステート用ディレクトリも一緒に移ります。
+
+   ```bash
+   findmnt /workspaces
+   sudo tar -C / --numeric-owner -xzpf /mnt/c/vivarium/backup/vivarium-data-<日付>.tar.gz workspaces
+   ```
+
+6. VHDX をマウントしている間、rootfs 上の `/workspaces` の元の内容は隠れて残り、ディストリビューションの仮想ディスクの容量を使い続けます。VHDX 上の内容を確認した後、容量を空けたい場合は、停止して VHDX を外してから起動し、rootfs 上の中身を削除します（マウントポイントの `/workspaces` 自体は残します）。
+
+   ```powershell
+   wsl --terminate vivarium
+   wsl --unmount C:\vivarium\workspace.vhdx
+   wsl -d vivarium
+   ```
+
+   ```bash
+   findmnt /workspaces || sudo find /workspaces -mindepth 1 -delete   # マウントされていないときだけ削除する
+   ```
+
+   その後、通常運用の 3.1 の手順（VHDX を接続してから起動）で使います。
 
 この移行手順は要実機確認です。
 
@@ -234,11 +271,11 @@ ls -lh /mnt/c/vivarium/backup/
 |---|---|
 | `/workspaces` が無い | `/workspaces` を含まない古い版の rootfs を使っている。2.3 の手順で作成する |
 | `/workspaces` に clone できない（権限エラー） | 所有者か権限が違う。2.3 の手順で `vivarium` の 0755 に直す |
-| `/devcontainer-state` の中身が見えなくなった | `systemctl start /devcontainer-state` か `mount /devcontainer-state` でバインドされた。`sudo systemctl stop /devcontainer-state` で外し（`sudo mount` でマウントした場合は `sudo umount /devcontainer-state`）、2.5 で行を無効にする |
-| コンテナで `/devcontainer-state` に書けない | ホスト側の所有者か権限が違う。2.4 で確認する |
+| `/workspaces` の中身が見えなくなった | ラベル `vivarium-volume` のディスクを接続したまま起動し、そのディスクが `/workspaces` にマウントされた。`wsl --terminate vivarium` で停止し、`wsl --unmount <VHDX>` で外してから起動し直す。再発を防ぐには 2.5 を行う |
+| DevContainer の起動が、マウント元が無い（`bind source path does not exist` など）というエラーで失敗する | ステート用ディレクトリを作っていない。2.4 の手順で作成する |
+| コンテナで `/devcontainer-state` に書けない | ホスト側の `/workspaces/.devcontainer-state` の所有者か権限が違う。2.4 で確認し、`sudo chown vivarium:vivarium` と `chmod 0700` で直す |
 | 更新後にリポジトリや設定が無い | unregister でデータが消えた。5 章の手順 5 で復元する |
 | 起動後に `docker` が動かない | `sudo systemctl start docker` を実行する |
-
 ## 8. 関連
 
 - 通常運用（ワークスペース VHDX）の利用マニュアル: [user-guide.md](user-guide.md)
