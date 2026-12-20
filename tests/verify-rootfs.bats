@@ -111,44 +111,54 @@ teardown() {
   [[ "$output" == *"mode is not 0755"* || "$output" == *"owner is not vivarium"* ]]
 }
 
-@test "check_state_dir requires vivarium owner (1000:1000) and mode 0700" {
-  mkdir -p "${ROOTFS}/devcontainer-state"
-  chmod 0700 "${ROOTFS}/devcontainer-state"
-  if [ "$(id -u)" -eq 0 ] || [ "$(id -u)" -eq 1000 ]; then
-    chown 1000:1000 "${ROOTFS}/devcontainer-state"
-    run bash -c "source '${VERIFY_SH}'; check_state_dir '${ROOTFS}'"
-    [ "$status" -eq 0 ]
-  fi
-
-  chmod 0755 "${ROOTFS}/devcontainer-state"
-  run bash -c "source '${VERIFY_SH}'; check_state_dir '${ROOTFS}'"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"mode is not 0700"* || "$output" == *"owner is not vivarium"* ]]
-}
-
-@test "check_state_fstab requires the nofail,noauto bind line" {
-  printf '/workspaces/.devcontainer-state /devcontainer-state none bind,nofail,noauto 0 0\n' > "${ROOTFS}/etc/fstab"
-  run bash -c "source '${VERIFY_SH}'; check_state_fstab '${ROOTFS}'"
+@test "check_workspaces_fstab requires the /workspaces line and no /devcontainer-state line" {
+  printf '# UNCONFIGURED FSTAB FOR BASE SYSTEM\nLABEL=vivarium-volume /workspaces ext4 defaults,nofail 0 2\n' > "${ROOTFS}/etc/fstab"
+  run bash -c "source '${VERIFY_SH}'; check_workspaces_fstab '${ROOTFS}'"
   [ "$status" -eq 0 ]
 
-  printf '/workspaces/.devcontainer-state /devcontainer-state none bind 0 0\n' > "${ROOTFS}/etc/fstab"
-  run bash -c "source '${VERIFY_SH}'; check_state_fstab '${ROOTFS}'"
+  # The old bind line (#33) must be gone.
+  printf '/workspaces/.devcontainer-state /devcontainer-state none bind,nofail,noauto 0 0\n' >> "${ROOTFS}/etc/fstab"
+  run bash -c "source '${VERIFY_SH}'; check_workspaces_fstab '${ROOTFS}'"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"no nofail,noauto bind line"* ]]
+  [[ "$output" == *"still has a line for /devcontainer-state"* ]]
 
-  printf '/workspaces/.devcontainer-state /devcontainer-state none bind,nofail 0 0\n' > "${ROOTFS}/etc/fstab"
-  run bash -c "source '${VERIFY_SH}'; check_state_fstab '${ROOTFS}'"
+  # A commented-out bind line is allowed.
+  printf 'LABEL=vivarium-volume /workspaces ext4 defaults,nofail 0 2\n# /workspaces/.devcontainer-state /devcontainer-state none bind 0 0\n' > "${ROOTFS}/etc/fstab"
+  run bash -c "source '${VERIFY_SH}'; check_workspaces_fstab '${ROOTFS}'"
+  [ "$status" -eq 0 ]
+
+  # The /workspaces line without nofail is refused.
+  printf 'LABEL=vivarium-volume /workspaces ext4 defaults 0 2\n' > "${ROOTFS}/etc/fstab"
+  run bash -c "source '${VERIFY_SH}'; check_workspaces_fstab '${ROOTFS}'"
   [ "$status" -ne 0 ]
+  [[ "$output" == *"no LABEL=vivarium-volume line"* ]]
 }
 
-@test "check_state_profile requires both DEVCONTAINER_STATE_* exports" {
+@test "check_no_state_dir refuses a /devcontainer-state in the rootfs" {
+  run bash -c "source '${VERIFY_SH}'; check_no_state_dir '${ROOTFS}'"
+  [ "$status" -eq 0 ]
+
+  mkdir -p "${ROOTFS}/devcontainer-state"
+  run bash -c "source '${VERIFY_SH}'; check_no_state_dir '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"devcontainer-state exists"* ]]
+}
+
+@test "check_state_profile requires both DEVCONTAINER_STATE_* exports, with the VHDX source" {
   mkdir -p "${ROOTFS}/etc/profile.d"
-  printf 'export DEVCONTAINER_STATE_SOURCE=/devcontainer-state\nexport DEVCONTAINER_STATE_TYPE=bind\n' \
+  printf 'export DEVCONTAINER_STATE_SOURCE=/workspaces/.devcontainer-state\nexport DEVCONTAINER_STATE_TYPE=bind\n' \
     > "${ROOTFS}/etc/profile.d/devcontainer-state.sh"
   run bash -c "source '${VERIFY_SH}'; check_state_profile '${ROOTFS}'"
   [ "$status" -eq 0 ]
 
-  printf 'export DEVCONTAINER_STATE_SOURCE=/devcontainer-state\n' > "${ROOTFS}/etc/profile.d/devcontainer-state.sh"
+  # The old source (the host bind mount, #33) is refused.
+  printf 'export DEVCONTAINER_STATE_SOURCE=/devcontainer-state\nexport DEVCONTAINER_STATE_TYPE=bind\n' \
+    > "${ROOTFS}/etc/profile.d/devcontainer-state.sh"
+  run bash -c "source '${VERIFY_SH}'; check_state_profile '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"DEVCONTAINER_STATE_SOURCE is not set"* ]]
+
+  printf 'export DEVCONTAINER_STATE_SOURCE=/workspaces/.devcontainer-state\n' > "${ROOTFS}/etc/profile.d/devcontainer-state.sh"
   run bash -c "source '${VERIFY_SH}'; check_state_profile '${ROOTFS}'"
   [ "$status" -ne 0 ]
   [[ "$output" == *"DEVCONTAINER_STATE_TYPE is not set"* ]]

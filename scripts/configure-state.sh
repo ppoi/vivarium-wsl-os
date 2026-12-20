@@ -1,24 +1,31 @@
 #!/usr/bin/env bash
-# Create the vivarium-owned mount points in a configured Ubuntu 26.04 rootfs: /workspaces for the
-# workspace VHDX (owner vivarium, UID/GID 1000, mode 0755, FR-06) and the DevContainer state
-# directory (FR-14): /devcontainer-state (owner vivarium, mode 0700), an /etc/fstab bind mount
-# from /workspaces/.devcontainer-state (nofail, noauto), and /etc/profile.d/devcontainer-state.sh,
-# which exports DEVCONTAINER_STATE_SOURCE and DEVCONTAINER_STATE_TYPE for devcontainer.json.
+# Configure the workspace VHDX mount and the DevContainer state directory in a configured
+# Ubuntu 26.04 rootfs (FR-06, FR-14, #51):
+#   - /workspaces, the mount point (owner vivarium, UID/GID 1000, mode 0755)
+#   - the /etc/fstab line LABEL=vivarium-volume /workspaces ext4 defaults,nofail 0 2
+#   - /etc/profile.d/devcontainer-state.sh, which exports DEVCONTAINER_STATE_SOURCE
+#     (/workspaces/.devcontainer-state) and DEVCONTAINER_STATE_TYPE (bind) for devcontainer.json
 #
 # Usage: configure-state.sh <rootfs directory>
 #
+# WSL processes /etc/fstab when the distribution starts, so a VHDX attached before the start
+# (wsl --mount <VHDX> --vhd --bare) is mounted on /workspaces, before systemd, and is seen by the
+# login shell and by Docker alike. systemd cannot mount it later: the rootfs has no udev, so
+# systemd never sees the disk. The DevContainer mounts /workspaces/.devcontainer-state directly;
+# there is no bind mount on the host (it was removed in #51: WSL ignores x-systemd.* options, so a
+# bind mount could not be kept off the rootfs when the VHDX is absent).
+#
 # Must run as root, after configure-user.sh (the vivarium account must exist; it also refuses
-# UID 1000 files outside /home/vivarium, so these directories are made here). Runs no chroot
-# commands and mounts nothing. The /workspaces fstab line and the state directory's contents are
-# not created here: they live on the workspace VHDX, which is mounted by hand (see
-# docs/user-guide.md).
+# UID 1000 files outside /home/vivarium, so /workspaces is made here). Runs no chroot commands and
+# mounts nothing. The state directory itself lives on the workspace VHDX and is created by hand
+# once (see docs/user-guide.md).
 
 set -Eeuo pipefail
 
 USER_NAME="vivarium"
 ID_NUM=1000
 WORKSPACES_MOUNT="/workspaces"
-STATE_MOUNT="/devcontainer-state"
+WORKSPACES_FSTAB_LINE="LABEL=vivarium-volume /workspaces ext4 defaults,nofail 0 2"
 STATE_SOURCE="/workspaces/.devcontainer-state"
 PROFILE_FILE="devcontainer-state.sh"
 
@@ -45,28 +52,17 @@ write_workspaces_dir() {
   chmod 0755 "$dir"
 }
 
-# write_state_dir <rootfs>: the mount point. Its owner and mode are seen by a non-vivarium
-# user only when nothing is mounted on it.
-write_state_dir() {
-  local dir="${1}${STATE_MOUNT}"
-  mkdir -p "$dir"
-  chown "${ID_NUM}:${ID_NUM}" "$dir"
-  chmod 0700 "$dir"
-}
-
-# add_fstab_entry <rootfs>: one bind line with nofail and noauto. Without noauto, systemd mounts
-# the line at boot, before /workspaces is mounted, and creates the source directory on the
-# rootfs (owner root, mode 0755). An existing line for the mount point is kept if it is
-# identical, and refused otherwise.
+# add_fstab_entry <rootfs>: the /workspaces line (label, nofail). nofail keeps a start without the
+# VHDX from failing. An existing line for /workspaces is kept if it is identical, and refused
+# otherwise.
 add_fstab_entry() {
-  local fstab="${1}/etc/fstab" line
-  line="${STATE_SOURCE} ${STATE_MOUNT} none bind,nofail,noauto 0 0"
+  local fstab="${1}/etc/fstab"
   [[ -f "$fstab" ]] || : > "$fstab"
-  if awk -v mp="$STATE_MOUNT" '!/^[[:space:]]*#/ && $2 == mp { found = 1 } END { exit !found }' "$fstab"; then
-    grep -qxF "$line" "$fstab" || die "${fstab} already has a different entry for ${STATE_MOUNT}"
+  if awk -v mp="$WORKSPACES_MOUNT" '!/^[[:space:]]*#/ && $2 == mp { found = 1 } END { exit !found }' "$fstab"; then
+    grep -qxF "$WORKSPACES_FSTAB_LINE" "$fstab" || die "${fstab} already has a different entry for ${WORKSPACES_MOUNT}"
     return 0
   fi
-  printf '%s\n' "$line" >> "$fstab"
+  printf '%s\n' "$WORKSPACES_FSTAB_LINE" >> "$fstab"
 }
 
 # write_profile_env <rootfs>: login-shell variables read by devcontainer.json (${localEnv:...}).
@@ -74,7 +70,7 @@ write_profile_env() {
   local dir="${1}/etc/profile.d"
   mkdir -p "$dir"
   printf '%s\n' \
-    "export DEVCONTAINER_STATE_SOURCE=${STATE_MOUNT}" \
+    "export DEVCONTAINER_STATE_SOURCE=${STATE_SOURCE}" \
     "export DEVCONTAINER_STATE_TYPE=bind" \
     > "${dir}/${PROFILE_FILE}"
   chmod 0644 "${dir}/${PROFILE_FILE}"
@@ -93,11 +89,10 @@ main() {
     || die "${USER_NAME} (UID/GID ${ID_NUM}) is missing (configure-user.sh must run first)"
 
   write_workspaces_dir "$root"
-  write_state_dir "$root"
   add_fstab_entry "$root"
   write_profile_env "$root"
 
-  log "/workspaces and the state directory configured in ${root}"
+  log "/workspaces and the state directory variables configured in ${root}"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
