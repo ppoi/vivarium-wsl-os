@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Build and compare only; do not release and do not open an issue"
+        description: "dry run: 構築と比較だけを行い、リリースも通知もしない"
         required: true
         type: boolean
         default: true

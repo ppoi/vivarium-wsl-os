@@ -2,7 +2,9 @@
 # Decide what an automated release is built from and which version it gets.
 #
 # Usage: plan-auto-release.sh
-#   Needs GH_REPO (owner/name) and GH_TOKEN. Prints, in GITHUB_OUTPUT format:
+#   Needs GH_REPO (owner/name) and GH_TOKEN. DOCKER_MAJOR (optional) is the input for the build; it
+#   is only checked here, so that a wrong value fails before the build. Prints, in GITHUB_OUTPUT
+#   format:
 #     source_tag     tag of the latest published release (drafts and prereleases are ignored)
 #     source_commit  commit of that tag
 #     version        the highest X.Y.Z tag with Z + 1
@@ -34,6 +36,8 @@ list_tags() {
 main() {
   [[ $# -eq 0 ]] || die "usage: plan-auto-release.sh"
   [[ -n "${GH_REPO:-}" ]] || die "GH_REPO is not set"
+  [[ -z "${DOCKER_MAJOR:-}" || "$DOCKER_MAJOR" =~ ^[1-9][0-9]*$ ]] \
+    || die "docker_major must be empty or a docker-ce major version such as 29, not a release version or tag: ${DOCKER_MAJOR}"
 
   local source_tag source_commit tags version
   source_tag="$(gh api "repos/${GH_REPO}/releases/latest" --jq '.tag_name')" || die "no published release was found"
