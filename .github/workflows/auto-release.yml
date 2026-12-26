@@ -8,12 +8,12 @@ on:
   workflow_dispatch:
     inputs:
       docker_major:
-        description: "docker-ce major version to stay on (e.g. 29); empty for the newest version"
+        description: "通常は空のまま。docker-ce を留めるメジャー番号（例: 29）。リリースのバージョンやタグではない（番号は自動で決まる）"
         required: false
         type: string
         default: ""
       dry_run:
-        description: "Build, verify, and write the release notes only; do not create a draft"
+        description: "dry run: 構築、検証、本文の生成だけを行い、ドラフトを作らない"
         required: true
         type: boolean
         default: true
@@ -46,6 +46,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          DOCKER_MAJOR: ${{ inputs.docker_major }}
         run: |
           set -Eeuo pipefail
           bash scripts/plan-auto-release.sh | tee -a "$GITHUB_OUTPUT"

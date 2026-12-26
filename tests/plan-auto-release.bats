@@ -56,6 +56,28 @@ STUB
   [ "$output" = "$(printf 'source_tag=0.2.1\nsource_commit=165e2e6b131754d94ae9acb6d943d1be5deee0c2\nversion=0.3.1')" ]
 }
 
+@test "a docker_major that is not a major version is refused before GitHub is read" {
+  printf '#!/bin/sh\necho called >> "%s"\nexit 1\n' "${TEST_ROOT}/log" > "${TEST_ROOT}/bin/gh"
+  chmod +x "${TEST_ROOT}/bin/gh"
+  for bad in 0.2.2 v29 29.1 0; do
+    DOCKER_MAJOR="$bad" run bash "$PLAN_SH"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"docker_major must be empty or a docker-ce major version"* ]]
+    [ ! -e "${TEST_ROOT}/log" ]
+  done
+}
+
+@test "the plan accepts a docker_major, and an empty one" {
+  printf '#!/bin/sh\ncase "$*" in *latest*) echo 0.2.1 ;; *commits*) echo 165e2e6b131754d94ae9acb6d943d1be5deee0c2 ;; *) echo 0.2.1 ;; esac\n' \
+    > "${TEST_ROOT}/bin/gh"
+  chmod +x "${TEST_ROOT}/bin/gh"
+  for good in '' 29; do
+    DOCKER_MAJOR="$good" run bash "$PLAN_SH"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"version=0.2.2"* ]]
+  done
+}
+
 @test "the plan fails when GitHub cannot be read" {
   printf '#!/bin/sh\nexit 1\n' > "${TEST_ROOT}/bin/gh"
   chmod +x "${TEST_ROOT}/bin/gh"
