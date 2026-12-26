@@ -15,12 +15,21 @@ Written for: このリポジトリで作業するコーディングエージェ�
 2. `issue-<番号>-<概要>` の作業ブランチを作成する。
 3. 実装し、ローカルで確認できる検査を実行する。
 4. PR を作成する。本文に `Closes #<番号>` と検査結果を書く。手動でしか確認できない項目は「未実施」と明記する。
-5. PR のマージは行わない。レビューと統合は人が行う。
+5. PR のレビューは人が行う。人からマージを依頼されるまで待つ。
+6. 依頼されたら、CI の成功を確認し、rebase and merge でマージする。
+7. マージした後、作業ブランチをリモートとローカルの両方から削除し、ローカルの `main` を最新化する。
+
+```bash
+gh pr checks <PR番号>
+gh pr merge <PR番号> --rebase --delete-branch
+git switch main && git pull --ff-only origin main
+```
 
 ## 3. 禁止事項
 
 - `main` へ直接 push しない。
-- PR をマージしない。
+- 人から依頼されていない PR をマージしない。依頼は PR ごとに受ける。
+- squash merge と merge commit を使わない。
 - Issue を削除しない。
 - Issue をクローズしない。
 - Issue の担当者（assignees）とラベルを変更しない。
@@ -32,6 +41,7 @@ Written for: このリポジトリで作業するコーディングエージェ�
 - 新しい Issue を登録する。
 - Issue の本文を変更する。
 - Issue やPRにコメントを追加する。
+- 人がレビューし、マージを依頼した PR を rebase and merge でマージし、その作業ブランチを削除する。`Closes #<番号>` による Issue の自動クローズは、Issue のクローズの禁止に当たらない。
 
 ## 5. 認証情報の扱い
 

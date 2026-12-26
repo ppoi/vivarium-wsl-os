@@ -1,6 +1,6 @@
 # Update proposals for the GitHub Actions pinned by commit SHA in .github/workflows/ (#30).
 # Dependabot updates the SHA and the version comment. Its pull requests are never merged
-# automatically: a person reviews and merges them (docs/development-process.md).
+# automatically: a person reviews them and asks the agent to merge (docs/development-process.md).
 # The tools pinned in .devcontainer/features/build-tools/install.sh are not covered.
 version: 2
 updates:
