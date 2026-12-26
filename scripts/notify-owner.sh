@@ -12,6 +12,7 @@
 #   RELEASE_URL URL of the release or draft; empty when there is none
 #   RUN_URL     link to the workflow run
 #   CHANGES     optional: file with the output of scripts/compare-sbom.sh
+#   PROBLEM     optional: known reason of a failure, with what to do (scripts/plan-auto-release.sh)
 #   ADVISORIES  optional: CVE and USN identifiers (see scripts/generate-release-notes.sh)
 #   OWNER       login to mention
 #   DRY_RUN     true: print the notification, but do not open an issue
@@ -115,6 +116,9 @@ body() {
       printf '\n次の自動リリースが先に作られると、このドラフトは削除されます。\n'
       ;;
     failure)
+      if [[ -n "${PROBLEM:-}" ]]; then
+        printf '原因: %s\n\n' "$PROBLEM"
+      fi
       printf '[通知を受けたときの対応](%s#27-通知を受けたときの対応)の「失敗」に従ってください。\n' "$DOCS_URL"
       ;;
   esac

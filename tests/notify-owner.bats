@@ -69,6 +69,12 @@ teardown() {
   done
 }
 
+@test "a known reason of a failure is included" {
+  NEEDS='{"plan":{"result":"failure"}}' KIND='' RELEASE_URL='' PROBLEM='git push origin "0.2.1^{commit}:refs/heads/released"' run bash "$NOTIFY_SH"
+  [ "$status" -eq 0 ]
+  grep -qF '原因: git push origin "0.2.1^{commit}:refs/heads/released"' "$ISSUE"
+}
+
 @test "a failure after the decision 'none' is still reported" {
   NEEDS='{"compare":{"result":"success"},"keep-enabled":{"result":"failure"}}' KIND=none RELEASE_URL='' run bash "$NOTIFY_SH"
   [ "$status" -eq 0 ]

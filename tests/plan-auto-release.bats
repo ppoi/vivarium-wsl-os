@@ -46,6 +46,7 @@ next() {
 case "$*" in
   *releases/latest*) echo 0.2.1 ;;
   *commits/refs/tags/0.2.1*) echo 165e2e6b131754d94ae9acb6d943d1be5deee0c2 ;;
+  *matching-refs/heads/released*) echo "${RELEASED-165e2e6b131754d94ae9acb6d943d1be5deee0c2}" ;;
   *matching-refs/tags*) printf '0.2.0\n0.2.1\n0.3.0\n' ;;
   *) exit 1 ;;
 esac
@@ -54,6 +55,15 @@ STUB
   run bash "$PLAN_SH"
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf 'source_tag=0.2.1\nsource_commit=165e2e6b131754d94ae9acb6d943d1be5deee0c2\nversion=0.3.1')" ]
+
+  # The branch released is behind, or does not exist.
+  for RELEASED in a18c865ae4bca9d02dbf9a103c4aa02acacd224c ''; do
+    export RELEASED
+    run bash "$PLAN_SH"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *'problem='*'git push origin "0.2.1^{commit}:refs/heads/released"'* ]]
+    [[ "$output" != *"version="* ]]
+  done
 }
 
 @test "a docker_major that is not a major version is refused before GitHub is read" {
@@ -68,7 +78,7 @@ STUB
 }
 
 @test "the plan accepts a docker_major, and an empty one" {
-  printf '#!/bin/sh\ncase "$*" in *latest*) echo 0.2.1 ;; *commits*) echo 165e2e6b131754d94ae9acb6d943d1be5deee0c2 ;; *) echo 0.2.1 ;; esac\n' \
+  printf '#!/bin/sh\ncase "$*" in *latest*) echo 0.2.1 ;; *commits*|*heads/released*) echo 165e2e6b131754d94ae9acb6d943d1be5deee0c2 ;; *) echo 0.2.1 ;; esac\n' \
     > "${TEST_ROOT}/bin/gh"
   chmod +x "${TEST_ROOT}/bin/gh"
   for good in '' 29; do
