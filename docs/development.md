@@ -60,7 +60,7 @@ git fetch origin main && bash scripts/scan-repo-secrets.sh origin/main HEAD
 | `actionlint` | actionlint |
 | `bats tests/` | Unit tests (bats) |
 
-GitHub Actions の更新は、Dependabot（`.github/dependabot.yml`）が週に1回、まとめて1つの PR で提案します。公開から 7 日たった版だけが対象です。Dependabot の PR は自動でマージせず、人がレビューしてからマージします。build-tools の `install.sh` で固定したツールは、Dependabot の対象外です。
+GitHub Actions の更新は、Dependabot（`.github/dependabot.yml`）が週に1回、まとめて1つの PR で提案します。公開から 7 日たった版だけが対象です。Dependabot の PR は自動でマージせず、人がレビューしてから、エージェントにマージを依頼します。build-tools の `install.sh` で固定したツールは、Dependabot の対象外です。
 
 ローカル検査は、rootfs の構築と成果物の検証を含みません。成果物の検証（段階 3）は、次のコマンドで行います（root が必要。DevContainer で実行できる）。
 

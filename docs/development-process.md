@@ -11,8 +11,8 @@ Written for: このプロジェクトの開発者（人）とコーディング�
 | 要件 | 人 | `docs/requirements.md` をPRで更新する |
 | Issue化 | エージェントが草案、人が承認 | 要件を小さなIssueに分解する。1 Issue = 1 PR を目安にする |
 | 実装 | エージェント | `issue-<番号>-<概要>` ブランチで実装し、ローカル検査を実行する。PRを作成する（本文に `Closes #番号` と検査結果を書く） |
-| CI | GitHub Actions | PRでShellCheck・actionlint・PRのコミットの秘密情報の検査（gitleaks）などの軽い検査のみ実行する。イメージのフルビルドはPRでは行わない。Actions の更新は Dependabot が PR で提案し、人がレビューしてマージする |
-| レビュー・統合 | 人 | レビューして squash merge する。エージェントはマージしない |
+| CI | GitHub Actions | PRでShellCheck・actionlint・PRのコミットの秘密情報の検査（gitleaks）などの軽い検査のみ実行する。イメージのフルビルドはPRでは行わない。Actions の更新は Dependabot が PR で提案し、人がレビューし、エージェントにマージを依頼する |
+| レビュー・統合 | 人がレビュー、エージェントがマージ | 人がレビューし、エージェントにマージを依頼する。エージェントは rebase and merge でマージし、作業ブランチ（リモートとローカル）を削除して、ローカルの `main` を最新化する。依頼が無い PR はマージしない |
 | リリース（手動） | 人 + Actions | 人が `main` 上にタグ `X.Y.Z` を作成する → Actionsを手動実行する（入力: タグ） → rootfs・SBOM・チェックサムを生成し、Draft の GitHub Release に添付する |
 | 受入 | 人（Windows/WSL） | 受入チェックリスト（`requirements.md` 第7章）を手動で実施する。合格後に Release を Publish する。対象は、手動リリースと、自動リリースがドラフトで止めた版とする |
 | リリース（自動） | Actions（定期実行） | 月次のパッケージ更新と、週次の緊急の脆弱性対応を行う。自動検証に合格したら、タグの作成から公開までを workflow が行い、所有者に通知する。Docker のメジャー更新を含む場合はドラフトで止める。まだ動いていない（[release.md](release.md) の「2.4 自動リリースの流れ」） |
@@ -57,7 +57,7 @@ Written for: このプロジェクトの開発者（人）とコーディング�
 - `gh` CLI は DevContainer の feature `ghcr.io/devcontainers/features/github-cli:1` で導入する。`.devcontainer/devcontainer.json` に設定済みである。
 - git のユーザー情報（`user.name`、`user.email`）は、VSCode が注入するグローバル設定をそのまま使う。リポジトリや DevContainer には設定を書かない。
 - `gh auth login` の結果は永続化しない。トークンをディスクに残さないためである。
-- `contents` の書き込み権限では `main` への push が技術的には可能である。PRの書き込み権限ではマージも可能である。どちらも禁止はルールで守る。
+- `contents` の書き込み権限では `main` への push が技術的には可能である。PRの書き込み権限では、依頼されていない PR のマージも可能である。どちらも禁止はルールで守る。
 
 ## 4. 必要ドキュメント
 
