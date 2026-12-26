@@ -11,6 +11,11 @@
 #
 # Building from the latest published release keeps changes on main that no person has accepted on
 # WSL out of a release that is published without acceptance (#53).
+#
+# The branch "released" must point at source_commit. GITHUB_TOKEN may not create a tag or release on
+# a commit whose workflow files differ from those of every branch, and main moves on after a
+# release. When the branch is behind, the line problem=... with the command to run is printed, and
+# the script fails before anything is built.
 
 set -Eeuo pipefail
 
@@ -33,6 +38,17 @@ list_tags() {
   gh api --paginate "repos/${GH_REPO}/git/matching-refs/tags/" --jq '.[].ref | ltrimstr("refs/tags/")'
 }
 
+# check_released_branch <source tag> <source commit>
+check_released_branch() {
+  local current
+  current="$(gh api "repos/${GH_REPO}/git/matching-refs/heads/released" \
+    --jq '.[] | select(.ref == "refs/heads/released") | .object.sha')" || die "could not read the branch released"
+  if [[ "$current" != "$2" ]]; then
+    printf 'problem=%s\n' "ブランチ released が、最新の正式リリース ${1} のコミットを指していません。次を実行してください: git fetch origin --tags && git push origin \"${1}^{commit}:refs/heads/released\""
+    die "the branch released points at '${current:-nothing}', not at ${1} (${2})"
+  fi
+}
+
 main() {
   [[ $# -eq 0 ]] || die "usage: plan-auto-release.sh"
   [[ -n "${GH_REPO:-}" ]] || die "GH_REPO is not set"
@@ -45,6 +61,7 @@ main() {
   source_commit="$(gh api "repos/${GH_REPO}/commits/refs/tags/${source_tag}" --jq '.sha')" \
     || die "could not resolve tag ${source_tag}"
   [[ "$source_commit" =~ ^[0-9a-f]{40,64}$ ]] || die "unexpected commit for ${source_tag}: ${source_commit}"
+  check_released_branch "$source_tag" "$source_commit"
   tags="$(list_tags)" || die "could not list the tags"
   version="$(next_version <<<"$tags")" || die "there is no X.Y.Z tag"
 

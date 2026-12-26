@@ -3,8 +3,8 @@
 #
 # Usage: publish-auto-release.sh <kind> <version> <commit> <notes file> <artifact directory>
 #   kind    release: publish. draft: leave it as a draft for a person to accept and publish.
-#   commit  must already have a tag or branch: GITHUB_TOKEN cannot create a release on any other
-#           commit that changes a workflow file.
+#   commit  must be on the branch "released" (see scripts/plan-auto-release.sh): GITHUB_TOKEN cannot
+#           create a release on a commit whose workflow files are on no branch. A tag is not enough.
 #   Needs GH_REPO, GH_TOKEN (contents: write), and RUN_KEY (unique for each run attempt).
 #
 # The release is always created as a draft with its files, and published as the last step. GitHub

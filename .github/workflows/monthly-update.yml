@@ -33,6 +33,7 @@ jobs:
       source_tag: ${{ steps.plan.outputs.source_tag }}
       source_commit: ${{ steps.plan.outputs.source_commit }}
       version: ${{ steps.plan.outputs.version }}
+      problem: ${{ steps.plan.outputs.problem }}
     steps:
       - name: Check out the scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -175,6 +176,7 @@ jobs:
           RELEASE_URL: ${{ needs.publish.outputs.url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           CHANGES: changes/changes.tsv
+          PROBLEM: ${{ needs.plan.outputs.problem }}
           OWNER: ${{ github.repository_owner }}
           DRY_RUN: ${{ inputs.dry_run == true }}
         run: |
