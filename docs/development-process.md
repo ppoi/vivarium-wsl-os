@@ -13,8 +13,9 @@ Written for: このプロジェクトの開発者（人）とコーディング�
 | 実装 | エージェント | `issue-<番号>-<概要>` ブランチで実装し、ローカル検査を実行する。PRを作成する（本文に `Closes #番号` と検査結果を書く） |
 | CI | GitHub Actions | PRでShellCheck・actionlint・PRのコミットの秘密情報の検査（gitleaks）などの軽い検査のみ実行する。イメージのフルビルドはPRでは行わない。Actions の更新は Dependabot が PR で提案し、人がレビューしてマージする |
 | レビュー・統合 | 人 | レビューして squash merge する。エージェントはマージしない |
-| リリース | 人 + Actions | 人が `main` 上にタグ `X.Y.Z` を作成する → Actionsを手動実行する（入力: タグ） → rootfs・SBOM・チェックサムを生成し、Draft の GitHub Release に添付する |
-| 受入 | 人（Windows/WSL） | 受入チェックリスト（`requirements.md` 第7章）を手動で実施する。合格後に Release を Publish する |
+| リリース（手動） | 人 + Actions | 人が `main` 上にタグ `X.Y.Z` を作成する → Actionsを手動実行する（入力: タグ） → rootfs・SBOM・チェックサムを生成し、Draft の GitHub Release に添付する |
+| 受入 | 人（Windows/WSL） | 受入チェックリスト（`requirements.md` 第7章）を手動で実施する。合格後に Release を Publish する。対象は、手動リリースと、自動リリースがドラフトで止めた版とする |
+| リリース（自動） | Actions（定期実行） | 月次のパッケージ更新と、週次の緊急の脆弱性対応を行う。自動検証に合格したら、タグの作成から公開までを workflow が行い、所有者に通知する。Docker のメジャー更新を含む場合はドラフトで止める。まだ動いていない（[release.md](release.md) の「2.4 自動リリースの流れ」） |
 
 ## 2. 簡素化の方針
 
@@ -23,7 +24,8 @@ Written for: このプロジェクトの開発者（人）とコーディング�
 - エージェントは `main` へ直接pushしない。必ず作業ブランチを作成し、PRを通したレビューを経る。この禁止事項は `AGENTS.md` に明記する。ruleset がないため、GitHub 側では強制されない点に注意する。
 - ADRフォルダは作らず、`docs/decisions.md` に決定を1行ずつ追記する。
 - 進捗管理は GitHub Issues に一本化する。バックログ文書は作らない。
-- 受入ゲートは「Draft Release → 手動受入 → Publish」の一段に留める。
+- 手動リリースと、自動リリースがドラフトで止めた版の受入ゲートは、「Draft Release → 手動受入 → Publish」の一段に留める。自動の正式リリースでは、自動検証の合格で実機受入に代える。
+- 自動リリースを行うのは、レビュー済みの workflow だけとする。エージェントは、リリースとタグの作成を行わない（`AGENTS.md`）。
 
 ## 3. GitHub認証（エージェント用）
 
