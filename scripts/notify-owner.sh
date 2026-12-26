@@ -55,10 +55,10 @@ has_vulnerabilities() {
     && jq -e --arg list "$1" '.[$list] | length > 0' "$VULNERABILITIES" >/dev/null
 }
 
-# marker <draft|pending> <targets|pending>
+# marker <draft|pending> <targets|pending>: the keys are those of decide-vulnerability-response.sh.
 marker() {
   jq -r --arg kind "$1" --arg list "$2" \
-    '"<!-- vivarium-vulnerabilities \($kind) \(.[$list] | map("\(.id)@\(.package)") | join(" ")) -->"' "$VULNERABILITIES"
+    '"<!-- vivarium-vulnerabilities \($kind) \(.[$list] | map("\(.id)@\(.package)" + (if .recheck then "@\(.installed)" else "" end)) | join(" ")) -->"' "$VULNERABILITIES"
 }
 
 # outcome: none | release | draft | pending | warning | failure
@@ -171,6 +171,10 @@ body() {
   if has_vulnerabilities pending; then
     printf '\n## 直っていない緊急の脆弱性\n\n'
     format_vulnerabilities "$VULNERABILITIES" pending
+    if jq -e 'any(.pending[]; .recheck)' "$VULNERABILITIES" >/dev/null; then
+      printf '\n次の脆弱性は、以前の版では影響が無いと確認して除外していました。パッケージの版が変わったため、もう一度確認してください（[除外の手順](%s#27-通知を受けたときの対応)）。\n\n' "$DOCS_URL"
+      jq -r '.pending[] | select(.recheck) | "- \(.id)（`\(.package)` \(.installed)）"' "$VULNERABILITIES"
+    fi
   fi
   if [[ -n "${CHANGES:-}" && -f "$CHANGES" ]]; then
     printf '\n## 更新されたパッケージ（%s → %s）\n\n' "$SOURCE_TAG" "$VERSION"

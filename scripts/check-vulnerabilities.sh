@@ -14,6 +14,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/install-docker.sh
 source "${SCRIPT_DIR}/install-docker.sh"
 
+# Vulnerabilities that a person has judged to have no effect; reviewed in a pull request.
+EXCEPTIONS="${SCRIPT_DIR}/../config/vulnerability-exceptions.json"
+
 die() {
   printf 'check-vulnerabilities: error: %s\n' "$*" >&2
   exit 1
@@ -41,6 +44,8 @@ main() {
 
   bash "${SCRIPT_DIR}/list-sbom-packages.sh" "$1" > "${WORK}/packages.json"
   judge ""
+  mv "${WORK}/findings.json" "${WORK}/all-findings.json"
+  bash "${SCRIPT_DIR}/apply-vulnerability-exceptions.sh" "$EXCEPTIONS" "${WORK}/all-findings.json" > "${WORK}/findings.json"
   if jq -e 'any(.[]; .urgent and .kind == "docker")' "${WORK}/findings.json" >/dev/null; then
     major="$(docker_major "$(docker_ce_version "${WORK}/packages.json")")"
     echo "an urgent vulnerability affects a Docker package; judging the newest packages of docker-ce ${major}" >&2
@@ -58,7 +63,9 @@ main() {
   bash "${SCRIPT_DIR}/decide-vulnerability-response.sh" "$WORK" > "${WORK}/decision.json"
 
   jq -r '"\(length) vulnerabilities affect the packages; \(map(select(.urgent)) | length) are urgent",
-    (map(select(.cvss == null and (.priority == null or .priority == "untriaged")))[] | "severity unknown, not judged as urgent: \(.id) (\(.package))")' "${WORK}/findings.json"
+    (map(select(.cvss == null and (.priority == null or .priority == "untriaged")))[] | "severity unknown, not judged as urgent: \(.id) (\(.package))"),
+    (.[] | select(.exception) | "excluded, confirmed on \(.exception.confirmed): \(.id) (\(.package) \(.installed)): \(.exception.reason)"),
+    (.[] | select(.recheck) | "excluded for another version only, needs another look: \(.id) (\(.package) \(.installed))")' "${WORK}/findings.json"
   jq -r '"decision: \(.kind)", (.targets[] | "to fix: \(.id) (\(.package) \(.installed) -> \(.fixed))"),
     (.pending[] | "to report, \(.reason): \(.id) (\(.package) \(.installed))"),
     (.known[] | "reported before, \(.reason): \(.id) (\(.package) \(.installed))")' "${WORK}/decision.json"

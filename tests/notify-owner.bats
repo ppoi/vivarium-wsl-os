@@ -170,3 +170,11 @@ decision() {
   grep -q '^TITLE .*失敗しました' "$ISSUE"
   ! grep -q 'vivarium-vulnerabilities' "$ISSUE"
 }
+
+@test "weekly: a finding to look at again is named, and its marker has the version" {
+  decision '[]' '[{fixed: null, reason: "no-fix", installed: "1.2~u", recheck: true}]'
+  KIND=none RELEASE_URL='' run bash "$NOTIFY_SH"
+  [ "$status" -eq 0 ]
+  grep -q '^- CVE-2026-0001（`openssl` 1.2~u）$' "$ISSUE"
+  grep -qx '<!-- vivarium-vulnerabilities pending CVE-2026-0001@openssl@1.2~u -->' "$ISSUE"
+}
