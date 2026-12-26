@@ -23,7 +23,7 @@ STUB
   export GH_REPO=owner/repo OWNER=owner TRIGGER=monthly VERSION=0.2.2 SOURCE_TAG=0.2.1 DRY_RUN=false
   export RUN_URL=https://example.invalid/run/1 RELEASE_URL=https://example.invalid/release
   export CHANGES="${TEST_ROOT}/changes.tsv" KIND=release
-  unset ADVISORIES
+  unset VULNERABILITIES WARNING
   printf 'libc6\t2.43-1\t2.43-2\n' > "$CHANGES"
   export NEEDS='{"plan":{"result":"success"},"build":{"result":"success"},"compare":{"result":"success"},"publish":{"result":"success"}}'
 }
@@ -106,4 +106,67 @@ teardown() {
   [ "$status" -ne 0 ]
   NEEDS='not json' run bash "$NOTIFY_SH"
   [ "$status" -ne 0 ]
+}
+
+# decision <targets> <pending>: JSON lists of overrides.
+decision() {
+  export VULNERABILITIES="${TEST_ROOT}/decision.json" TRIGGER=weekly
+  jq -n "def v: {id: \"CVE-2026-0001\", usns: [], kind: \"ubuntu\", package: \"openssl\", installed: \"1\", fixed: \"2\", priority: \"high\", cvss: 9.8} + .;
+    {targets: ($1 | map(v)), pending: ($2 | map(v))}" > "$VULNERABILITIES"
+}
+
+@test "weekly: a release lists what it fixes and what is left, with a marker for what is left" {
+  decision '[{}]' '[{id: "CVE-2026-0002", fixed: null, reason: "no-fix"}]'
+  run bash "$NOTIFY_SH"
+  [ "$status" -eq 0 ]
+  grep -q '^TITLE .*0.2.2 を公開しました（週次' "$ISSUE"
+  grep -q '修正版のある緊急の脆弱性が見つかったため' "$ISSUE"
+  grep -q '^| \[CVE-2026-0001\].* | 1 | 2 |$' "$ISSUE"
+  grep -q '^| \[CVE-2026-0002\].* | 1 | なし |$' "$ISSUE"
+  grep -qx '<!-- vivarium-vulnerabilities pending CVE-2026-0002@openssl -->' "$ISSUE"
+  [ "$(grep -c 'vivarium-vulnerabilities' "$ISSUE")" -eq 1 ]
+}
+
+@test "weekly: a draft has a marker for the vulnerabilities it waits for" {
+  decision '[{reason: null}]' '[]'
+  KIND=draft run bash "$NOTIFY_SH"
+  [ "$status" -eq 0 ]
+  grep -q '新しいメジャーにしか無い、緊急の脆弱性' "$ISSUE"
+  grep -qx '<!-- vivarium-vulnerabilities draft CVE-2026-0001@openssl -->' "$ISSUE"
+}
+
+@test "weekly: a vulnerability without a fix is reported although nothing is released" {
+  decision '[]' '[{fixed: null, reason: "no-fix"}]'
+  KIND=none RELEASE_URL='' run bash "$NOTIFY_SH"
+  [ "$status" -eq 0 ]
+  grep -q '^TITLE .*修正版の無い緊急の脆弱性' "$ISSUE"
+  grep -qx '<!-- vivarium-vulnerabilities pending CVE-2026-0001@openssl -->' "$ISSUE"
+}
+
+@test "weekly: nothing urgent and nothing new: no issue" {
+  decision '[]' '[]'
+  KIND=none RELEASE_URL='' run bash "$NOTIFY_SH"
+  [ "$status" -eq 0 ]
+  [ ! -e "$ISSUE" ]
+}
+
+@test "weekly: a warning is reported alone, and together with another result" {
+  decision '[]' '[]'
+  WARNING='第 1 段の失敗' KIND=none RELEASE_URL='' run bash "$NOTIFY_SH"
+  [ "$status" -eq 0 ]
+  grep -q '^TITLE .*一部が失敗しました' "$ISSUE"
+  grep -q '注意: 第 1 段の失敗' "$ISSUE"
+  rm "$ISSUE"
+  decision '[{}]' '[]'
+  WARNING='第 1 段の失敗' run bash "$NOTIFY_SH"
+  grep -q '^TITLE .*公開しました' "$ISSUE"
+  grep -q '注意: 第 1 段の失敗' "$ISSUE"
+}
+
+@test "weekly: a failure has no marker, so that the next check reports again" {
+  decision '[{}]' '[{id: "CVE-2026-0002", fixed: null, reason: "no-fix"}]'
+  NEEDS='{"verify":{"result":"failure"}}' RELEASE_URL='' run bash "$NOTIFY_SH"
+  [ "$status" -eq 0 ]
+  grep -q '^TITLE .*失敗しました' "$ISSUE"
+  ! grep -q 'vivarium-vulnerabilities' "$ISSUE"
 }

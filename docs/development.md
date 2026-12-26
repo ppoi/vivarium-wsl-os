@@ -75,12 +75,33 @@ sudo scripts/verify-rootfs.sh .work/artifacts/<ビルド識別子>
 | `release.yml` | 手動 | 手動リリース。人が作ったタグから Draft を作る |
 | `auto-release.yml` | 手動 | 自動リリースの流れを手動で起動する。Draft までで、公開はしない |
 | `monthly-update.yml` | 毎月 25 日 9:00（JST）、手動 | 月次のパッケージ更新の確認、自動リリース、通知 |
+| `weekly-vulnerability-check.yml` | 毎週日曜 9:00（JST）、手動 | 週次の脆弱性の確認、緊急リリース、通知 |
 | `build-rootfs.yml` | 他の workflow から | 構築、検証、成果物の保存 |
 | `publish-auto-release.yml` | 他の workflow から | リリースの本文の生成、正式リリースかドラフトの作成、古い自動ドラフトの削除 |
 
 `build-rootfs.yml` と `publish-auto-release.yml` を呼び出す workflow は、同時実行を防ぐため、`concurrency` の `group` を `release` にしてください。
 
+週次の脆弱性の確認は、次のスクリプトで行います。データの取得と判定を分けていて、判定は固定のデータでテストできます。
+
+| スクリプト | 役割 |
+|---|---|
+| `scan-zero-wire.sh` | 第 1 段。Zero Wire のフィードの取得と、記録 |
+| `check-vulnerabilities.sh` | 第 2 段の全体。下の 5 つを順に呼び出す |
+| `list-sbom-packages.sh` | SBOM から、調べる対象（deb パッケージと、Docker のパッケージの Go モジュール）を取り出す |
+| `fetch-vulnerability-data.sh` | 情報源からの取得。1 つでも失敗すれば失敗とする |
+| `assess-vulnerabilities.sh` | 影響と緊急度の判定 |
+| `list-docker-candidate.sh` | いま配布されている Docker のパッケージの中身を調べる |
+| `decide-vulnerability-response.sh` | 正式リリース、ドラフト、通知のどれにするかの決定 |
+| `verify-fixes.sh` | 構築した成果物に修正が入ったことの確認 |
+
+第 2 段は、手元でも実行できます（約 1 分。`GH_TOKEN` と、`curl`、`bzip2`、`trivy` が必要。リリースも通知もしない）。Trivy は DevContainer に入れていません。必要なときに、`sudo BUILD_TOOLS_TRIVY=1 bash .devcontainer/features/build-tools/install.sh` で導入します。
+
+```bash
+GH_REPO=ppoi/vivarium-wsl-os scripts/check-vulnerabilities.sh <SBOM（.spdx.json）> <空のディレクトリ>
+```
+
 パッケージの更新については、次のとおりです。
+
 
 - `configure-rootfs.sh` と `install-docker.sh` は、すべてのパッケージを更新します。リポジトリの取得に 1 つでも失敗すると、構築は失敗します。
 - `docker-ce` のメジャーを留めて構築する場合は、`install-docker.sh` の 2 番目の引数に指定します。省略すると最新版が入ります。そのメジャーがリポジトリに無い場合は失敗します。

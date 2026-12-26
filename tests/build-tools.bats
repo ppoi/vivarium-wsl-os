@@ -105,3 +105,13 @@ printf "not the pinned binary" > "$out"'
   [[ "$output" == *"unsupported architecture: aarch64"* ]]
   [ ! -e "${TEST_ROOT}/curl.log" ]
 }
+
+@test "Trivy is installed only when it is asked for" {
+  run bash "$INSTALL_SH"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"trivy"* ]]
+  write_script "${BUILD_TOOLS_INSTALL_DIR}/trivy" 'echo "Version: 0.77.0"'
+  BUILD_TOOLS_TRIVY=1 run bash "$INSTALL_SH"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"trivy 0.77.0 is already installed"* ]]
+}

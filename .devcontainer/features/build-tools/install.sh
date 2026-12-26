@@ -7,6 +7,7 @@
 #
 # Environment:
 #   BUILD_TOOLS_INSTALL_DIR  destination directory for command links (default: /usr/local/bin)
+#   BUILD_TOOLS_TRIVY        1: also install Trivy, which only the weekly vulnerability check uses
 #   BUILD_TOOLS_BATS_PREFIX  installation prefix for bats-core (default: /usr/local/lib/bats-core)
 
 set -Eeuo pipefail
@@ -36,6 +37,12 @@ GITLEAKS_VERSION="8.30.1"
 GITLEAKS_SHA256="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
 GITLEAKS_URL="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
 GITLEAKS_MEMBER="gitleaks"
+
+# Trivy: from the release's published checksum file; the same as the asset digest.
+TRIVY_VERSION="0.77.0"
+TRIVY_SHA256="c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
+TRIVY_URL="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+TRIVY_MEMBER="trivy"
 
 # jq is published as a single binary (no archive). Its SHA-256 is listed in the release's
 # sha256sum.txt and matches the asset digest shown on the release page.
@@ -82,6 +89,10 @@ detect_actionlint() {
 
 detect_gitleaks() {
   "$1" version 2>/dev/null | head -n 1
+}
+
+detect_trivy() {
+  "$1" --version 2>/dev/null | awk '/^Version:/ {print $2; exit}'
 }
 
 detect_bats() {
@@ -209,6 +220,9 @@ main() {
   install_tool shellcheck "$SHELLCHECK_VERSION" "$SHELLCHECK_SHA256" "$SHELLCHECK_URL" "$SHELLCHECK_MEMBER" detect_shellcheck
   install_tool actionlint "$ACTIONLINT_VERSION" "$ACTIONLINT_SHA256" "$ACTIONLINT_URL" "$ACTIONLINT_MEMBER" detect_actionlint
   install_tool gitleaks "$GITLEAKS_VERSION" "$GITLEAKS_SHA256" "$GITLEAKS_URL" "$GITLEAKS_MEMBER" detect_gitleaks
+  if [[ "${BUILD_TOOLS_TRIVY:-}" == 1 ]]; then
+    install_tool trivy "$TRIVY_VERSION" "$TRIVY_SHA256" "$TRIVY_URL" "$TRIVY_MEMBER" detect_trivy
+  fi
   install_binary jq "$JQ_VERSION" "$JQ_SHA256" "$JQ_URL" detect_jq
   install_bats
 
