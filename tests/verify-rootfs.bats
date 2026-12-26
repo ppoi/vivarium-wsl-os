@@ -57,6 +57,24 @@ teardown() {
   [ "$status" -ne 0 ]
 }
 
+@test "check_no_package_pins rejects apt preferences and dpkg holds" {
+  mkdir -p "${ROOTFS}/var/lib/dpkg" "${ROOTFS}/etc/apt/preferences.d"
+  printf 'Package: docker-ce\nStatus: install ok installed\n' > "${ROOTFS}/var/lib/dpkg/status"
+  run bash -c "source '${VERIFY_SH}'; check_no_package_pins '${ROOTFS}'"
+  [ "$status" -eq 0 ]
+
+  echo 'Package: docker-ce' > "${ROOTFS}/etc/apt/preferences.d/docker"
+  run bash -c "source '${VERIFY_SH}'; check_no_package_pins '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"/etc/apt/preferences.d/docker"* ]]
+
+  rm "${ROOTFS}/etc/apt/preferences.d/docker"
+  printf 'Package: docker-ce\nStatus: hold ok installed\n' > "${ROOTFS}/var/lib/dpkg/status"
+  run bash -c "source '${VERIFY_SH}'; check_no_package_pins '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"on hold"* ]]
+}
+
 @test "check_session_packages requires both packages installed in dpkg status" {
   mkdir -p "${ROOTFS}/var/lib/dpkg"
   printf 'Package: libpam-systemd\nStatus: install ok installed\n\nPackage: dbus-user-session\nStatus: install ok installed\n' \

@@ -23,6 +23,13 @@ teardown() {
   grep -qx 'dbus-user-session' <<<"$output"
 }
 
+@test "apt fails on an unreachable repository and leaves out phased updates" {
+  run bash -c "source '${CONFIGURE_SH}'; echo \"\${APT_OPTS[*]}\""
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"APT::Update::Error-Mode=any"* ]]
+  [[ "$output" == *"APT::Get::Never-Include-Phased-Updates=true"* ]]
+}
+
 @test "write_wsl_conf enables systemd under [boot]" {
   run bash -c "source '${CONFIGURE_SH}'; write_wsl_conf '${ROOTFS}'"
   [ "$status" -eq 0 ]

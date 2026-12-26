@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Configure an unpacked Ubuntu 26.04 rootfs (see scripts/fetch-base-rootfs.sh):
-# install the FR-05 tools and systemd in a chroot, generate locales, set Asia/Tokyo,
+# upgrade every package of the base image and install the FR-05 tools and systemd in a chroot,
+# generate locales, set Asia/Tokyo,
 # write /etc/wsl.conf for systemd, and empty /etc/machine-id.
 #
 # Usage: configure-rootfs.sh <rootfs directory>
@@ -16,6 +17,12 @@ PACKAGES=(
   systemd systemd-sysv libpam-systemd dbus-user-session sudo locales tzdata ca-certificates
   git curl less iproute2 bind9-dnsutils iputils-ping openssl
 )
+
+# Error-Mode=any: apt-get update otherwise exits 0 when a repository cannot be fetched, and the
+#   build would go on with stale packages.
+# Never-Include-Phased-Updates: leave out updates that Ubuntu is still rolling out. apt includes
+#   them by default in a chroot. Updates in the security pocket are not held back by this.
+APT_OPTS=(-o APT::Update::Error-Mode=any -o APT::Get::Never-Include-Phased-Updates=true)
 
 MOUNTED=()
 ROOT=""
@@ -141,8 +148,12 @@ main() {
 
   mount_chroot_fs "$ROOT"
 
+  # The base image is pinned by digest, so its own packages stay old unless they are upgraded.
+  log "upgrading the base image's packages"
+  chroot "$ROOT" /bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get ${APT_OPTS[*]} update -q && apt-get ${APT_OPTS[*]} dist-upgrade -y -q --no-install-recommends"
+
   log "installing packages"
-  chroot "$ROOT" /bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get install -y -q --no-install-recommends ${PACKAGES[*]}"
+  chroot "$ROOT" /bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get ${APT_OPTS[*]} install -y -q --no-install-recommends ${PACKAGES[*]}"
 
   log "generating locales"
   enable_locales "$ROOT"
