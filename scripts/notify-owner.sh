@@ -13,18 +13,24 @@
 #   RUN_URL     link to the workflow run
 #   CHANGES     optional: file with the output of scripts/compare-sbom.sh
 #   PROBLEM     optional: known reason of a failure, with what to do (scripts/plan-auto-release.sh)
-#   ADVISORIES  optional: CVE and USN identifiers (see scripts/generate-release-notes.sh)
+#   VULNERABILITIES  optional: output of scripts/decide-vulnerability-response.sh. Urgent
+#               vulnerabilities in "pending" are reported even when there is nothing to release.
+#   WARNING     optional: a problem that did not stop the check; reported in any case
 #   OWNER       login to mention
 #   DRY_RUN     true: print the notification, but do not open an issue
 #   GH_REPO, GH_TOKEN (issues: write)
 #
 # A job that failed or was cancelled, or a result that does not add up, is reported as a failure.
-# Nothing is sent when every job succeeded and there was nothing to release.
+# Nothing is sent when every job succeeded and there was nothing to release or to report.
+#
+# The issue has a marker with the vulnerabilities it reports. The next checks read it, so that the
+# same vulnerability is not reported every week (scripts/decide-vulnerability-response.sh). An issue
+# about a failure has no marker, because the check runs again.
 
 set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# For format_changes and format_advisories.
+# For format_changes and format_vulnerabilities.
 # shellcheck source=scripts/generate-release-notes.sh
 source "${SCRIPT_DIR}/generate-release-notes.sh"
 
@@ -43,7 +49,19 @@ failed_jobs() {
   jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key' <<<"$NEEDS"
 }
 
-# outcome: none | release | draft | failure
+# has_vulnerabilities <targets|pending>
+has_vulnerabilities() {
+  [[ -n "${VULNERABILITIES:-}" && -f "$VULNERABILITIES" ]] \
+    && jq -e --arg list "$1" '.[$list] | length > 0' "$VULNERABILITIES" >/dev/null
+}
+
+# marker <draft|pending> <targets|pending>
+marker() {
+  jq -r --arg kind "$1" --arg list "$2" \
+    '"<!-- vivarium-vulnerabilities \($kind) \(.[$list] | map("\(.id)@\(.package)") | join(" ")) -->"' "$VULNERABILITIES"
+}
+
+# outcome: none | release | draft | pending | warning | failure
 outcome() {
   local failed
   failed="$(failed_jobs)" || die "NEEDS is not the results of the jobs"
@@ -52,7 +70,11 @@ outcome() {
     return 0
   fi
   case "${KIND:-}" in
-    none) echo none ;;
+    none)
+      if has_vulnerabilities pending; then echo pending
+      elif [[ -n "${WARNING:-}" ]]; then echo warning
+      else echo none; fi
+      ;;
     release | draft)
       # Without a URL, nothing was created although no job failed.
       if [[ -n "${RELEASE_URL:-}" || "${DRY_RUN:-}" == true ]]; then echo "$KIND"; else echo failure; fi
@@ -76,18 +98,26 @@ title() {
   case "$1" in
     release) printf '[自動リリース] %s を公開しました（%s）\n' "$VERSION" "$label" ;;
     draft) printf '[自動リリース] %s の受入をお願いします（%s）\n' "$VERSION" "$label" ;;
+    pending) printf '[自動リリース] 修正版の無い緊急の脆弱性があります（%s）\n' "$label" ;;
+    warning) printf '[自動リリース] %sの一部が失敗しました\n' "$label" ;;
     failure) printf '[自動リリース] %sが失敗しました\n' "$label" ;;
   esac
 }
 
 # body <outcome>
 body() {
-  local label advisories failed
+  local label failed found="更新" reason="Docker のメジャーバージョンの変更"
   label="$(trigger_label)"
+  if has_vulnerabilities targets; then
+    found="修正版のある緊急の脆弱性"
+    reason="修正が Docker の新しいメジャーにしか無い、緊急の脆弱性"
+  fi
   printf '@%s\n\n' "$OWNER"
   case "$1" in
-    release) printf '%sで更新が見つかったため、%s を正式リリースとして公開しました。実機受入は未実施です。\n' "$label" "$VERSION" ;;
-    draft) printf '%sで Docker のメジャーバージョンの変更が見つかったため、%s をドラフトで止めました。まだ公開していません。\n' "$label" "$VERSION" ;;
+    release) printf '%sで%sが見つかったため、%s を正式リリースとして公開しました。実機受入は未実施です。\n' "$label" "$found" "$VERSION" ;;
+    draft) printf '%sで%sが見つかったため、%s をドラフトで止めました。まだ公開していません。\n' "$label" "$reason" "$VERSION" ;;
+    pending) printf '%sで、%s に影響する緊急の脆弱性が見つかりました。修正版がまだ無いため、リリースしていません。\n' "$label" "$SOURCE_TAG" ;;
+    warning) printf '%sの一部が失敗しました。残りの確認は終わっていて、新しく報告する緊急の脆弱性はありません。\n' "$label" ;;
     failure) printf '%sが失敗しました。更新の有無は確認できていない可能性があります。\n' "$label" ;;
   esac
 
@@ -103,6 +133,10 @@ body() {
     printf -- '- 失敗したジョブ: %s\n' "${failed:-なし（結果に矛盾があります）}"
   fi
 
+  if [[ -n "${WARNING:-}" ]]; then
+    printf -- '- 注意: %s\n' "$WARNING"
+  fi
+
   printf '\n## 必要な対応\n\n'
   case "$1" in
     release)
@@ -115,6 +149,13 @@ body() {
       printf '3. この Issue をクローズする。\n'
       printf '\n次の自動リリースが先に作られると、このドラフトは削除されます。\n'
       ;;
+    pending)
+      printf -- '- 影響を確認し、必要なら回避策をとってください。[通知を受けたときの対応](%s#27-通知を受けたときの対応)の「修正版の無い緊急の脆弱性」を参照してください。\n' "$DOCS_URL"
+      printf -- '- 修正版が出ると、週次の脆弱性チェックが自動でリリースします。同じ脆弱性は、修正版が出るまで再び通知しません。\n'
+      ;;
+    warning)
+      printf -- '- 実行ログで原因を確認してください。次の回も続く場合は、原因を直す Issue を登録してください。\n'
+      ;;
     failure)
       if [[ -n "${PROBLEM:-}" ]]; then
         printf '原因: %s\n\n' "$PROBLEM"
@@ -123,13 +164,23 @@ body() {
       ;;
   esac
 
-  advisories="$(format_advisories "${ADVISORIES:-}")"
-  if [[ -n "$advisories" ]]; then
-    printf '\n## 対象の脆弱性\n\n%s\n' "$advisories"
+  if has_vulnerabilities targets; then
+    printf '\n## 対象の脆弱性\n\n'
+    format_vulnerabilities "$VULNERABILITIES" targets
+  fi
+  if has_vulnerabilities pending; then
+    printf '\n## 直っていない緊急の脆弱性\n\n'
+    format_vulnerabilities "$VULNERABILITIES" pending
   fi
   if [[ -n "${CHANGES:-}" && -f "$CHANGES" ]]; then
     printf '\n## 更新されたパッケージ（%s → %s）\n\n' "$SOURCE_TAG" "$VERSION"
     format_changes "$CHANGES"
+  fi
+  if [[ "$1" == draft ]] && has_vulnerabilities targets; then
+    printf '\n%s\n' "$(marker draft targets)"
+  fi
+  if [[ "$1" != failure ]] && has_vulnerabilities pending; then
+    printf '\n%s\n' "$(marker pending pending)"
   fi
 }
 

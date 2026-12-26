@@ -28,8 +28,8 @@ on:
       artifact_name:
         required: true
         type: string
-      advisories:
-        description: "CVE and USN identifiers this release fixes, separated by spaces"
+      vulnerabilities_artifact:
+        description: "Artifact with decision.json, to list the vulnerabilities this release fixes; empty for none"
         required: false
         type: string
         default: ""
@@ -64,6 +64,13 @@ jobs:
           name: ${{ inputs.artifact_name }}
           path: release
 
+      - name: Download the list of vulnerabilities
+        if: ${{ inputs.vulnerabilities_artifact != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.vulnerabilities_artifact }}
+          path: vulnerabilities
+
       - name: Compare with the source release and write the notes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -72,7 +79,7 @@ jobs:
           TRIGGER: ${{ inputs.trigger }}
           VERSION: ${{ inputs.version }}
           SOURCE_TAG: ${{ inputs.source_tag }}
-          ADVISORIES: ${{ inputs.advisories }}
+          VULNERABILITIES: ${{ inputs.vulnerabilities_artifact != '' && 'vulnerabilities/decision.json' || '' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -Eeuo pipefail
