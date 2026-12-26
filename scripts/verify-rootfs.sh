@@ -112,6 +112,17 @@ check_no_leftovers() {
     || { echo "a local CA certificate is installed"; return 1; }
 }
 
+# check_no_package_pins <rootfs>: no apt preference or dpkg hold keeps users from upgrading (#55).
+check_no_package_pins() {
+  local root="$1" found
+  found="$(find "${root}/etc/apt/preferences" "${root}/etc/apt/preferences.d" -type f -print -quit 2>/dev/null || true)"
+  [[ -z "$found" ]] || { echo "apt preferences remain: ${found#"$root"}"; return 1; }
+  if grep -q '^Status: hold ' "${root}/var/lib/dpkg/status"; then
+    echo "a package is on hold"
+    return 1
+  fi
+}
+
 # check_release_file <rootfs> <build id> <version>
 check_release_file() {
   local f="${1}/etc/vivarium-release"
@@ -351,6 +362,7 @@ main() {
   run_check "git credential wrapper is installed, mode 0755 (FR-15, #34)" check_git_wrapper "$TREE"
   run_check "/etc/gitconfig sets credential.helper = wingcm (FR-15, #34)" check_gitconfig_helper "$TREE"
   run_check "git reads credential.helper = wingcm from the system config (FR-15, #34)" check_git_helper_chroot
+  run_check "no apt pins or holds (#55)" check_no_package_pins "$TREE"
   run_check "no build leftovers" check_no_leftovers "$TREE"
   run_check "no secrets (gitleaks)" scan_secrets "$TREE"
 

@@ -68,6 +68,23 @@ GitHub Actions の更新は、Dependabot（`.github/dependabot.yml`）が週に1
 sudo scripts/verify-rootfs.sh .work/artifacts/<ビルド識別子>
 ```
 
+構築に使うコマンドと順序は、`.github/workflows/release.yml` の「Build the rootfs」と「Package and verify」を参照してください。パッケージの更新については、次のとおりです。
+
+- `configure-rootfs.sh` と `install-docker.sh` は、すべてのパッケージを更新します。リポジトリの取得に 1 つでも失敗すると、構築は失敗します。
+- `docker-ce` のメジャーを留めて構築する場合は、`install-docker.sh` の 2 番目の引数に指定します。省略すると最新版が入ります。そのメジャーがリポジトリに無い場合は失敗します。
+
+  ```bash
+  sudo scripts/install-docker.sh .work/artifacts/<ビルド識別子>/rootfs 29
+  ```
+
+- `install-docker.sh` は、最後に、更新できるのに残っているパッケージを調べてログに出します。
+
+  | ログの表示 | 意味 | 構築 |
+  |---|---|---|
+  | `held (docker-ce major N)` | メジャーの指定により留めた | 続ける |
+  | `deferred (Ubuntu phased update)` | Ubuntu が段階的に配信している途中 | 続ける |
+  | `NOT UPDATED` | 理由が無いのに残っている（依存関係の問題など） | 失敗 |
+
 検証は、アーカイブを一時ディレクトリに展開して行い、構築物は変更しません。秘密情報の検査（gitleaks）は `config/gitleaks.toml` の許可設定を使います。許可は、誤検出と確認された1件（Perl の API ドキュメントの行）に限ります。
 
 ## 4. 未決事項
