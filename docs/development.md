@@ -74,6 +74,7 @@ sudo scripts/verify-rootfs.sh .work/artifacts/<ビルド識別子>
 |---|---|---|
 | `release.yml` | 手動 | 手動リリース。人が作ったタグから Draft を作る |
 | `auto-release.yml` | 手動 | 自動リリースの流れを手動で起動する。Draft までで、公開はしない |
+| `monthly-update.yml` | 毎月 25 日 9:00（JST）、手動 | 月次のパッケージ更新の確認、自動リリース、通知 |
 | `build-rootfs.yml` | 他の workflow から | 構築、検証、成果物の保存 |
 | `publish-auto-release.yml` | 他の workflow から | リリースの本文の生成、正式リリースかドラフトの作成、古い自動ドラフトの削除 |
 

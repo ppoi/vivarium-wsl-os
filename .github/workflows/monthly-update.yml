@@ -1,0 +1,182 @@
+name: Monthly package update
+
+# On the 25th of each month: rebuild the latest published release with the current packages,
+# compare it with that release, and publish an automated release when a package has changed. A new
+# docker-ce major version stops at a draft. The owner is told by an issue (docs/release.md).
+
+on:
+  schedule:
+    - cron: "0 9 25 * *"
+      timezone: Asia/Tokyo
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and compare only; do not release and do not open an issue"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Shared with every workflow that releases, so that two runs do not take the same version.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Decide the source and the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      source_tag: ${{ steps.plan.outputs.source_tag }}
+      source_commit: ${{ steps.plan.outputs.source_commit }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - name: Check out the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Decide the source and the version
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -Eeuo pipefail
+          bash scripts/plan-auto-release.sh | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    needs: plan
+    uses: ./.github/workflows/build-rootfs.yml
+    with:
+      source_tag: ${{ needs.plan.outputs.source_tag }}
+      version: ${{ needs.plan.outputs.version }}
+      retention_days: 7
+
+  compare:
+    name: Compare with the latest release
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      kind: ${{ steps.compare.outputs.kind }}
+    steps:
+      - name: Check out the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the release outputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: release
+
+      - name: Compare the packages
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          SOURCE_TAG: ${{ needs.plan.outputs.source_tag }}
+        run: |
+          set -Eeuo pipefail
+          mkdir source changes
+          gh release download "$SOURCE_TAG" --dir source \
+            --pattern "vivarium-wsl-${SOURCE_TAG}-ubuntu-26.04-amd64.spdx.json"
+          bash scripts/compare-sbom.sh source/*.spdx.json \
+            "release/vivarium-wsl-${VERSION}-ubuntu-26.04-amd64.spdx.json" | tee changes/changes.tsv
+          KIND="$(bash scripts/decide-update.sh changes/changes.tsv)"
+          echo "decision: ${KIND}"
+          echo "kind=${KIND}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the changes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-changes
+          retention-days: 7
+          if-no-files-found: error
+          path: changes/changes.tsv
+
+  publish:
+    name: Publish
+    needs: [plan, build, compare]
+    if: ${{ needs.compare.outputs.kind == 'release' || needs.compare.outputs.kind == 'draft' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/publish-auto-release.yml
+    with:
+      kind: ${{ needs.compare.outputs.kind }}
+      trigger: monthly
+      version: ${{ needs.plan.outputs.version }}
+      source_tag: ${{ needs.plan.outputs.source_tag }}
+      source_commit: ${{ needs.plan.outputs.source_commit }}
+      artifact_name: ${{ needs.build.outputs.artifact_name }}
+      # inputs is empty in a scheduled run.
+      dry_run: ${{ inputs.dry_run == true }}
+
+  keep-enabled:
+    name: Keep the schedule enabled
+    if: ${{ inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Check out the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Keep the schedule enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/keep-schedule-enabled.sh monthly-update.yml
+
+  notify:
+    name: Tell the owner
+    needs: [plan, build, compare, publish, keep-enabled]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the changes
+        if: ${{ needs.compare.result == 'success' }}
+        # The notification is sent without the list of packages rather than not at all.
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-changes
+          path: changes
+
+      - name: Open an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NEEDS: ${{ toJSON(needs) }}
+          KIND: ${{ needs.compare.outputs.kind }}
+          TRIGGER: monthly
+          VERSION: ${{ needs.plan.outputs.version }}
+          SOURCE_TAG: ${{ needs.plan.outputs.source_tag }}
+          RELEASE_URL: ${{ needs.publish.outputs.url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CHANGES: changes/changes.tsv
+          OWNER: ${{ github.repository_owner }}
+          DRY_RUN: ${{ inputs.dry_run == true }}
+        run: |
+          set -Eeuo pipefail
+          bash scripts/notify-owner.sh | tee -a "$GITHUB_STEP_SUMMARY"
