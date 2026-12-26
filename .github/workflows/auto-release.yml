@@ -1,0 +1,76 @@
+name: Auto release (draft only)
+
+# Runs the automated release by hand, to check it or to rebuild a draft: rebuilds the latest
+# published release with the current packages. It never publishes; the scheduled checks (#57, #58)
+# call the same reusable workflows and decide between a release and a draft.
+
+on:
+  workflow_dispatch:
+    inputs:
+      docker_major:
+        description: "docker-ce major version to stay on (e.g. 29); empty for the newest version"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Build, verify, and write the release notes only; do not create a draft"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Shared with release.yml, so that two runs do not take the same version.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Decide the source and the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      source_tag: ${{ steps.plan.outputs.source_tag }}
+      source_commit: ${{ steps.plan.outputs.source_commit }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - name: Check out the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Decide the source and the version
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -Eeuo pipefail
+          bash scripts/plan-auto-release.sh | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    needs: plan
+    uses: ./.github/workflows/build-rootfs.yml
+    with:
+      source_tag: ${{ needs.plan.outputs.source_tag }}
+      version: ${{ needs.plan.outputs.version }}
+      docker_major: ${{ inputs.docker_major }}
+      retention_days: 7
+
+  publish:
+    name: Publish
+    needs: [plan, build]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/publish-auto-release.yml
+    with:
+      kind: draft
+      trigger: manual
+      version: ${{ needs.plan.outputs.version }}
+      source_tag: ${{ needs.plan.outputs.source_tag }}
+      source_commit: ${{ needs.plan.outputs.source_commit }}
+      artifact_name: ${{ needs.build.outputs.artifact_name }}
+      dry_run: ${{ inputs.dry_run }}
