@@ -68,7 +68,18 @@ GitHub Actions の更新は、Dependabot（`.github/dependabot.yml`）が週に1
 sudo scripts/verify-rootfs.sh .work/artifacts/<ビルド識別子>
 ```
 
-構築に使うコマンドと順序は、`.github/workflows/release.yml` の「Build the rootfs」と「Package and verify」を参照してください。パッケージの更新については、次のとおりです。
+構築に使うコマンドと順序は、`.github/workflows/build-rootfs.yml` の「Build the rootfs」と「Package and verify」を参照してください。リリースに関わる workflow は次のとおりです。
+
+| workflow | 起動 | 役割 |
+|---|---|---|
+| `release.yml` | 手動 | 手動リリース。人が作ったタグから Draft を作る |
+| `auto-release.yml` | 手動 | 自動リリースの流れを手動で起動する。Draft までで、公開はしない |
+| `build-rootfs.yml` | 他の workflow から | 構築、検証、成果物の保存 |
+| `publish-auto-release.yml` | 他の workflow から | リリースの本文の生成、正式リリースかドラフトの作成、古い自動ドラフトの削除 |
+
+`build-rootfs.yml` と `publish-auto-release.yml` を呼び出す workflow は、同時実行を防ぐため、`concurrency` の `group` を `release` にしてください。
+
+パッケージの更新については、次のとおりです。
 
 - `configure-rootfs.sh` と `install-docker.sh` は、すべてのパッケージを更新します。リポジトリの取得に 1 つでも失敗すると、構築は失敗します。
 - `docker-ce` のメジャーを留めて構築する場合は、`install-docker.sh` の 2 番目の引数に指定します。省略すると最新版が入ります。そのメジャーがリポジトリに無い場合は失敗します。

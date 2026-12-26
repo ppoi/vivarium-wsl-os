@@ -19,64 +19,19 @@ on:
 permissions:
   contents: read
 
+# Shared with the automated releases, so that two runs do not take the same version.
 concurrency:
-  group: release-${{ inputs.tag }}
+  group: release
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Build, verify, and package
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    env:
-      TAG: ${{ inputs.tag }}
-    steps:
-      - name: Check out the tag
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ inputs.tag }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Validate the tag
-        run: scripts/validate-release-tag.sh "$TAG"
-
-      - name: Install pinned build tools
-        run: sudo bash .devcontainer/features/build-tools/install.sh
-
-      - name: Build the rootfs
-        id: build_rootfs
-        run: |
-          set -Eeuo pipefail
-          BUILD_ID="${TAG}-$(date -u +%Y%m%dT%H%M%SZ)"
-          echo "BUILD_ID=${BUILD_ID}" >> "$GITHUB_ENV"
-          echo "build_id=${BUILD_ID}" >> "$GITHUB_OUTPUT"
-          ROOTFS=".work/artifacts/${BUILD_ID}/rootfs"
-          sudo bash scripts/fetch-base-rootfs.sh "$BUILD_ID"
-          sudo bash scripts/configure-rootfs.sh "$ROOTFS"
-          sudo bash scripts/configure-user.sh "$ROOTFS"
-          sudo bash scripts/configure-state.sh "$ROOTFS"
-          sudo bash scripts/configure-git-credential.sh "$ROOTFS"
-          sudo bash scripts/install-docker.sh "$ROOTFS"
-
-      - name: Package and verify
-        run: |
-          set -Eeuo pipefail
-          BUILD_DIR=".work/artifacts/${BUILD_ID}"
-          sudo bash scripts/package-rootfs.sh "$BUILD_DIR"
-          sudo bash scripts/verify-rootfs.sh "$BUILD_DIR"
-
-      - name: Upload the release outputs
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: vivarium-wsl-${{ inputs.tag }}
-          retention-days: 30
-          if-no-files-found: error
-          path: |
-            .work/artifacts/${{ steps.build_rootfs.outputs.build_id }}/vivarium-wsl-${{ inputs.tag }}-ubuntu-26.04-amd64.tar.gz
-            .work/artifacts/${{ steps.build_rootfs.outputs.build_id }}/vivarium-wsl-${{ inputs.tag }}-ubuntu-26.04-amd64.tar.gz.sha256
-            .work/artifacts/${{ steps.build_rootfs.outputs.build_id }}/vivarium-wsl-${{ inputs.tag }}-ubuntu-26.04-amd64.spdx.json
-            .work/artifacts/${{ steps.build_rootfs.outputs.build_id }}/build-metadata.json
+    name: Build
+    uses: ./.github/workflows/build-rootfs.yml
+    with:
+      source_tag: ${{ inputs.tag }}
+      version: ${{ inputs.tag }}
+      retention_days: 30
 
   release:
     name: Create the Draft Release
@@ -94,7 +49,7 @@ jobs:
       - name: Download the release outputs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: vivarium-wsl-${{ inputs.tag }}
+          name: ${{ needs.build.outputs.artifact_name }}
           path: release
 
       - name: Create the Draft Release
