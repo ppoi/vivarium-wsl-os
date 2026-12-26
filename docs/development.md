@@ -86,10 +86,11 @@ sudo scripts/verify-rootfs.sh .work/artifacts/<ビルド識別子>
 | スクリプト | 役割 |
 |---|---|
 | `scan-zero-wire.sh` | 第 1 段。Zero Wire のフィードの取得と、記録 |
-| `check-vulnerabilities.sh` | 第 2 段の全体。下の 5 つを順に呼び出す |
+| `check-vulnerabilities.sh` | 第 2 段の全体。下のスクリプト（`verify-fixes.sh` を除く）を順に呼び出す |
 | `list-sbom-packages.sh` | SBOM から、調べる対象（deb パッケージと、Docker のパッケージの Go モジュール）を取り出す |
 | `fetch-vulnerability-data.sh` | 情報源からの取得。1 つでも失敗すれば失敗とする |
 | `assess-vulnerabilities.sh` | 影響と緊急度の判定 |
+| `apply-vulnerability-exceptions.sh` | 影響が無いと確認した脆弱性（`config/vulnerability-exceptions.json`）の除外 |
 | `list-docker-candidate.sh` | いま配布されている Docker のパッケージの中身を調べる |
 | `decide-vulnerability-response.sh` | 正式リリース、ドラフト、通知のどれにするかの決定 |
 | `verify-fixes.sh` | 構築した成果物に修正が入ったことの確認 |
