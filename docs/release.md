@@ -114,7 +114,7 @@ sha256sum -c vivarium-wsl-X.Y.Z-ubuntu-26.04-amd64.tar.gz.sha256
 
 開始は、GitHub の混雑により遅れることがあります。手動でも起動できます。`dry_run` が `true` の場合は、構築と比較だけを行い、リリースも通知もしません。結果と通知の文面は、実行結果の画面（Summary）に表示されます。
 
-**週次（毎週日曜 9:00 JST）**
+**週次（毎週日曜 8:23 JST）**
 
 「緊急」は、修正版があり、CVSS 9.0 以上、または Ubuntu の priority が critical か high のものとします。CVSS は、情報源のうち最も高い値を使います。
 
