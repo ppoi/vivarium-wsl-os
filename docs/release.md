@@ -265,6 +265,7 @@ Windows の WSL で、Draft の `tar.gz` を使って確認します。ここに
 | 20 | FR-14 の `mounts` を書いた DevContainer で、コンテナ内の `/devcontainer-state` に `/workspaces/.devcontainer-state` の内容が見え、書き込める。VHDX を接続せずに起動した場合、DevContainer の起動がマウント元が無いというエラーで止まる | DevContainer の中で `findmnt /devcontainer-state` と `ls -A /devcontainer-state`（WSL のシェルの `ls -A /workspaces/.devcontainer-state` と同じ内容）、`touch /devcontainer-state/x && rm /devcontainer-state/x`。VHDX を接続せずに起動して「Reopen in Container」 | |
 | 21 | DevContainer の中の `git push` で、GCM の認証が使われる | DevContainer の中で `git push` | |
 | 22 | unregister → import → VHDX の接続の後も、`/workspaces/.devcontainer-state` の内容が残っている | 11 と同じ手順の後に、`ls -A /workspaces/.devcontainer-state` で内容を確認 | |
+| 23 | `/workspaces/.vivarium/env` に書いた環境変数が、ログインシェルと、`remoteEnv` で渡した DevContainer の中で設定される。11 の後も同様である | 利用マニュアル 3.3 の手順で `VIVARIUM_TEST=ok` を書き、起動し直して `bash -lc 'echo $VIVARIUM_TEST'`（`ok`）。`"remoteEnv": {"VIVARIUM_TEST": "${localEnv:VIVARIUM_TEST}"}` を書いた DevContainer の中で `echo $VIVARIUM_TEST`（`ok`） | |
 
 ### 記録の例
 
@@ -272,7 +273,7 @@ Windows の WSL で、Draft の `tar.gz` を使って確認します。ここに
 受入日: 2026-12-XX
 担当: （名前）
 対象: vivarium-wsl-X.Y.Z-ubuntu-26.04-amd64.tar.gz（SHA-256: ...）
-結果: 1〜22 すべて合格 / 未実施: 8（理由）
+結果: 1〜23 すべて合格 / 未実施: 8（理由）
 ```
 
 ## 4. 公開

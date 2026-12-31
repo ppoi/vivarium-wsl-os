@@ -244,6 +244,17 @@ check_state_profile() {
     || { echo "DEVCONTAINER_STATE_TYPE is not set"; return 1; }
 }
 
+# check_user_env_profile <rootfs>: the script that loads /workspaces/.vivarium/env at login is
+# installed and is valid sh (FR-16).
+check_user_env_profile() {
+  local f="${1}/etc/profile.d/vivarium-user-env.sh"
+  [[ -f "$f" ]] || { echo "missing ${f}"; return 1; }
+  [[ "$(stat -c %a "$f")" == "644" ]] || { echo "mode is not 0644"; return 1; }
+  grep -qx '_vivarium_env_file=/workspaces/.vivarium/env' "$f" \
+    || { echo "it does not read /workspaces/.vivarium/env"; return 1; }
+  sh -n "$f" || { echo "syntax error in ${f}"; return 1; }
+}
+
 # check_git_wrapper <rootfs>: the wingcm wrapper exists, is executable by all, and runs the GCM (FR-15).
 check_git_wrapper() {
   local f="${1}/usr/local/bin/git-credential-wingcm"
@@ -359,6 +370,7 @@ main() {
   run_check "fstab line for /workspaces, none for /devcontainer-state (FR-06, #51)" check_workspaces_fstab "$TREE"
   run_check "no /devcontainer-state in the rootfs (FR-14, #51)" check_no_state_dir "$TREE"
   run_check "profile.d sets DEVCONTAINER_STATE_* (FR-14, #51)" check_state_profile "$TREE"
+  run_check "profile.d loads /workspaces/.vivarium/env (FR-16)" check_user_env_profile "$TREE"
   run_check "git credential wrapper is installed, mode 0755 (FR-15, #34)" check_git_wrapper "$TREE"
   run_check "/etc/gitconfig sets credential.helper = wingcm (FR-15, #34)" check_gitconfig_helper "$TREE"
   run_check "git reads credential.helper = wingcm from the system config (FR-15, #34)" check_git_helper_chroot

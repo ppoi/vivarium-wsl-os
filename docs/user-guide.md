@@ -15,6 +15,7 @@ Written for: vivarium の WSL ディストリビューションを導入し、De
   - `sudo` をパスワードなし（NOPASSWD）で実行できる。
 - コンテナ、イメージ、ボリュームは、ディストリビューションの更新（unregister）で失われます。残すデータは `/workspaces`（VHDX）に置いてください。
 - ステート用ディレクトリ `/workspaces/.devcontainer-state`（DevContainer の中では `/devcontainer-state`）には、AWS CLI の SSO キャッシュや Claude Code の認証情報が保存されることがあります。保存先は利用者の VHDX に限られ、イメージやリポジトリには含まれません。`gh auth login` の結果は保存されません。
+- 環境変数のファイル `/workspaces/.vivarium/env`（3.3、任意）に書いたトークンは、VHDX の中に暗号化されずに保存されます。
 
 ## 1. 用語
 
@@ -167,9 +168,71 @@ wsl -d vivarium
 
 `DEVCONTAINER_STATE_SOURCE`（`/workspaces/.devcontainer-state`）と `DEVCONTAINER_STATE_TYPE`（`bind`）は、vivarium のログインシェルで設定されます。VSCode がこの値を読むかは、実機で確認が必要です。VHDX がマウントされていない、またはステート用ディレクトリが無い場合、マウント元が無いため DevContainer の起動はエラーで止まります（7 章を参照）。
 
+### 3.3 環境変数の設定（トークンなど）
+
+GitHub のトークンなど、自分で決めた環境変数を `/workspaces/.vivarium/env` に書いておくと、ログインシェルの起動時に読み込まれます。ファイルは VHDX の中にあるため、ディストリビューションを更新しても残ります。ファイルが無ければ、何も起きません。
+
+> 注意: トークンは暗号化されずに保存されます。権限と有効期限を必要最小限にしたトークンを使ってください。ステート用ディレクトリ（`/workspaces/.devcontainer-state`）やリポジトリの中には置かないでください。ステート用ディレクトリは、マウントしたすべての DevContainer から読めます。
+
+1. 初回だけ、ファイルを作成します。2.6 と同じく、`/workspaces` がマウントされていることを確かめてから行います。
+
+   ```bash
+   findmnt /workspaces                      # 何か表示されること（何も出なければ 2.5 に戻る）
+   mkdir -m 0700 /workspaces/.vivarium && install -m 0600 /dev/null /workspaces/.vivarium/env
+   stat -c '%U %a %n' /workspaces/.vivarium /workspaces/.vivarium/env   # vivarium 700 と vivarium 600 であること
+   ```
+
+2. VSCode で開いて編集します。シェルの履歴に残るため、`echo` などのコマンドにトークンを直接書かないでください。
+
+   ```bash
+   code /workspaces/.vivarium/env
+   ```
+
+   ```text
+   # 1 行に 1 つ、名前=値 の形で書く
+   GH_TOKEN_MY_REPO=<トークン>
+   ```
+
+3. 反映します。VSCode の WSL と DevContainer の画面をすべて閉じ、ディストリビューションを起動し直します。
+
+   ```powershell
+   wsl --terminate vivarium
+   wsl -d vivarium
+   ```
+
+4. 値を表示せずに、設定されたことを確認します。
+
+   ```bash
+   [ -n "$GH_TOKEN_MY_REPO" ] && echo ok   # ok と表示されること
+   ```
+
+**書き方**
+
+- `#` で始まる行と空行は無視されます。値の後ろに書いた `#` は、コメントにならず値に含まれます。
+- 名前に使えるのは、英数字と `_` です（先頭に数字は使えません）。行頭の `export ` は、あっても構いません。
+- 値は書いたとおりに設定されます。`$HOME` や `$(...)` は展開されません。そのため、`PATH=$PATH:...` のような追記には使えません（コマンドが見つからなくなります）。
+- 行の前後の空白は取り除かれます。値を `"` または `'` で囲むと、その引用符だけが外れます。
+- 同じ名前の環境変数がすでにある場合は、このファイルの値で上書きします。
+- 形式が正しくない行は読み飛ばし、行番号だけを警告に表示します。
+
+**DevContainer で使う**
+
+読み込んだ環境変数は、DevContainer には自動では渡りません。渡すものを、リポジトリの `devcontainer.json` に書きます。
+
+```jsonc
+"remoteEnv": {
+  "GH_TOKEN": "${localEnv:GH_TOKEN_MY_REPO}"
+}
+```
+
+- トークンは、リポジトリごとに名前を分けることを勧めます。`GH_TOKEN` という名前のままファイルに書くと、WSL 内の `gh` など、その名前を読むすべてのツールに使われます。
+- `containerEnv` ではなく `remoteEnv` を使ってください。`containerEnv` の値はコンテナの設定に保存され、`docker inspect` で見えます。
+
+> 補足: `wsl -d vivarium -- <コマンド>` や systemd のサービスは、ログインシェルを通らないため、このファイルを読みません。コマンドを直接実行する場合は、`wsl -d vivarium -- bash -lc '<コマンド>'` とします。
+
 ## 4. 更新
 
-新しい版の rootfs に更新するときは、ディストリビューションを作り直します。`/workspaces`（VHDX）と、その中の `/workspaces/.devcontainer-state` は残ります。
+新しい版の rootfs に更新するときは、ディストリビューションを作り直します。`/workspaces`（VHDX）と、その中の `/workspaces/.devcontainer-state` と `/workspaces/.vivarium/env` は残ります。
 
 > 注意: `/var/lib/docker` のイメージとボリュームは、unregister で失われます。必要なデータは `/workspaces` に置いてください。
 
@@ -273,7 +336,7 @@ VHDX は、削除したファイルの領域を自動では返しません。必
 
 - `docker` グループと NOPASSWD の `sudo` は、どちらも root 相当の権限です。信頼できない人にディストリビューションを使わせないでください。
 - ワークスペースの内容（業務データ、認証情報）は、rootfs に含まれません。VHDX の保管と、その持ち出しに注意してください。
-- `/workspaces/.devcontainer-state` には認証情報が保存されることがあります（2 の冒頭を参照）。
+- `/workspaces/.devcontainer-state` には認証情報が保存されることがあります（0 章を参照）。`/workspaces/.vivarium/env` に書いたトークンも同じです。VHDX を人に渡す前に削除してください。
 
 ## 7. トラブルシュート
 
@@ -286,6 +349,7 @@ VHDX は、削除したファイルの領域を自動では返しません。必
 | リポジトリを `/workspaces` に clone できない（権限エラー） | VHDX を `-E root_owner=1000:1000` なしでフォーマットしたため、ルートが root の所有になっている。マウントした状態で `sudo chown vivarium:vivarium /workspaces` を一度だけ実行する |
 | DevContainer の起動が、マウント元が無い（`bind source path does not exist` など）というエラーで失敗する | `/workspaces` がマウントされていない（1 行目の対処）。または、ステート用ディレクトリを作っていない（2.6） |
 | マウントしていない状態で `ls -A /workspaces` に `.devcontainer-state` などが見える | マウントしていないときに作成したため、rootfs の上にできた。マウントしていないことを `findmnt /workspaces` で確かめてから、`rmdir /workspaces/.devcontainer-state` などで削除する（中身があれば、VHDX をマウントしてから VHDX 側へ移す） |
+| 環境変数のファイルに書いた値が設定されない | `findmnt /workspaces` で何も表示されない場合は、VHDX が接続されていない（1 行目の対処）。ログイン時に `/workspaces/.vivarium/env: line N is not NAME=value; skipped` と表示される場合は、N 行目を `名前=値` の形に直す（3.3）。表示されない場合は、ファイルの場所と名前を確認し、3.3 の手順 3 で起動し直す |
 | 起動後に `docker` が動かない | `sudo systemctl start docker` を実行する |
 
 ## 8. 関連

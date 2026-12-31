@@ -83,6 +83,80 @@ teardown() {
   [ "$(stat -c %a "$f")" = "644" ]
 }
 
+# load_user_env <shell> <command>: write the profile script, point it at the test's env file, load it
+# in a clean environment with <shell>, and run <command>.
+load_user_env() {
+  bash -c "source '${STATE_SH}'; write_user_env_profile '${ROOTFS}'"
+  sed -i "s|^_vivarium_env_file=.*|_vivarium_env_file='${TEST_ROOT}/env'|" "${ROOTFS}/etc/profile.d/vivarium-user-env.sh"
+  run env -i PATH="$PATH" "$1" -c ". '${ROOTFS}/etc/profile.d/vivarium-user-env.sh'; $2"
+}
+
+@test "write_user_env_profile installs a profile script that reads /workspaces/.vivarium/env" {
+  run bash -c "umask 077; source '${STATE_SH}'; write_user_env_profile '${ROOTFS}'"
+  [ "$status" -eq 0 ]
+  local f="${ROOTFS}/etc/profile.d/vivarium-user-env.sh"
+  grep -qx '_vivarium_env_file=/workspaces/.vivarium/env' "$f"
+  [ "$(stat -c %a "$f")" = "644" ]
+}
+
+@test "the user env profile exports NAME=value lines literally, in sh and bash" {
+  cat > "${TEST_ROOT}/env" <<'EOF'
+# comment
+  # indented comment
+
+V_PLAIN=abc=def#1
+  export V_EXPORTED=yes
+V_DOUBLE="two words "
+V_SINGLE='single'
+V_LITERAL=$HOME `id` $(id) \n
+V_EMPTY=
+V_LONE="
+EOF
+  printf 'V_TRAILING=value  \nV_CRLF=windows\r\nV_LAST=no newline' >> "${TEST_ROOT}/env"
+  cat > "${TEST_ROOT}/expected" <<'EOF'
+V_CRLF=windows|
+V_DOUBLE=two words |
+V_EMPTY=|
+V_EXPORTED=yes|
+V_LAST=no newline|
+V_LITERAL=$HOME `id` $(id) \n|
+V_LONE="|
+V_PLAIN=abc=def#1|
+V_SINGLE=single|
+V_TRAILING=value|
+EOF
+  local sh
+  for sh in sh bash; do
+    load_user_env "$sh" "env | grep '^V_' | LC_ALL=C sort | sed 's/\$/|/'"
+    [ "$status" -eq 0 ]
+    diff "${TEST_ROOT}/expected" - <<<"$output"
+  done
+}
+
+@test "the user env profile skips malformed lines without printing them and leaves no variables behind" {
+  printf 'secret-no-equals\nBAD-NAME=secret\n1X=secret\n=secret\nA B=secret\nGOOD=1\n' > "${TEST_ROOT}/env"
+  local sh n
+  for sh in sh bash; do
+    load_user_env "$sh" 'echo "GOOD=$GOOD"; set | grep -c "^_vivarium_env" || true'
+    [ "$status" -eq 0 ]
+    for n in 1 2 3 4 5; do
+      [[ "$output" == *"line ${n} is not NAME=value"* ]] || return 1
+    done
+    [[ "$output" != *"secret"* ]] || return 1
+    [ "${lines[-2]}" = "GOOD=1" ]
+    [ "${lines[-1]}" = "0" ]
+  done
+}
+
+@test "the user env profile does nothing when the file is missing" {
+  local sh
+  for sh in sh bash; do
+    load_user_env "$sh" 'echo ok'
+    [ "$status" -eq 0 ]
+    [ "$output" = "ok" ]
+  done
+}
+
 @test "the script refuses to run without root" {
   [ "$(id -u)" -ne 0 ] || skip "run as a non-root user"
   run bash "$STATE_SH" "$ROOTFS"

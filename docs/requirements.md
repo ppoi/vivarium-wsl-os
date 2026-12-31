@@ -2,7 +2,7 @@
 
 Written for: このプロジェクトの要件を読む開発者とコーディングエージェント。
 
-> 状態: 確定（2026-12-05、2026-12-12 に FR-14 と FR-15 を追加、同日に FR-06 を更新。2026-12-26 に FR-01、FR-02 を更新し、FR-11、NFR-04、NFR-06、§3、§7 を自動リリースに合わせて更新）。未決事項（第8章）はなし。変更する場合は、[決定記録](decisions.md)に行を追加したうえで本文を更新する。
+> 状態: 確定（2026-12-05、2026-12-12 に FR-14 と FR-15 を追加、同日に FR-06 を更新。2026-12-26 に FR-01、FR-02 を更新し、FR-11、NFR-04、NFR-06、§3、§7 を自動リリースに合わせて更新。2026-12-31 に FR-16 を追加し、§3、§7 を更新）。未決事項（第8章）はなし。変更する場合は、[決定記録](decisions.md)に行を追加したうえで本文を更新する。
 
 ## 1. 目的
 
@@ -26,6 +26,7 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 - Docker CE一式、systemd、一般ユーザー、ワークスペース用マウント設定
 - DevContainer のステート用ディレクトリ（ワークスペース VHDX 上の `/workspaces/.devcontainer-state`）を DevContainer に渡すための環境変数（FR-14）
 - Windows 側の Git Credential Manager（GCM）を WSL の git から使うための設定（FR-15）
+- 利用者が `/workspaces` のファイルに書いた環境変数（トークンなど）の読み込み（FR-16）
 - 利用マニュアル
 - SBOM・チェックサム付きの成果物（GitHub Release）
 - GitHub Actionsによる手動リリースと、定期実行による自動リリース（FR-11）
@@ -92,6 +93,12 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
   - GCM は WSL の interop（Windows の実行ファイルの呼び出し）を使う。`/etc/wsl.conf` で interop を無効にしない。
   - DevContainer 内の git は、VSCode の credential helper の転送を通して WSL 側の設定を使う見込みとする（実機で要確認）。
   - Azure DevOps 向けの設定（`credential.https://dev.azure.com.useHttpPath`）は含めない。必要な利用者が `~/.gitconfig` に設定する。
+- FR-16: 利用者が決めた環境変数（GitHub のトークンなど）を、ディストリビューションの更新をまたいで保持するため、`/workspaces/.vivarium/env` から読み込む。
+  - ログインシェルの起動時に、`/etc/profile.d/` のスクリプトで読み込み、export する。ファイルが無い場合は何もしない。
+  - 形式は 1 行に 1 つの `名前=値` とする。空行と `#` で始まる行は無視する。シェルのコードとしては実行せず、値の中の `$` なども展開しない。形式が正しくない行は読み飛ばし、行番号だけを標準エラーに出力する（行の内容は、秘密情報を含み得るため出力しない）。
+  - ファイルの作成は利用者の手動の手順とする。ディレクトリの権限は 0700、ファイルの権限は 0600 とする。rootfs には含めない。
+  - 置き場所は、DevContainer にマウントされるステート用ディレクトリ（FR-14）の外とする。DevContainer へは、`devcontainer.json` の `remoteEnv` で、必要な変数だけを渡す。
+  - トークンが平文で保存されることを、マニュアルで利用者に伝える。
 
 ## 5. 非機能要件
 
@@ -129,6 +136,7 @@ Windows上でVSCode + Dev Containersによる開発を行うため、Docker CE�
 - rootfs に `/devcontainer-state` が無く、`/etc/fstab` に `/devcontainer-state` の行が無い。
 - ログインシェルで `DEVCONTAINER_STATE_SOURCE`（`/workspaces/.devcontainer-state`）と `DEVCONTAINER_STATE_TYPE`（`bind`）が設定されている。FR-14 の `mounts` を書いた DevContainer で、コンテナ内の `/devcontainer-state` に `/workspaces/.devcontainer-state` の内容が見え、書き込める。VHDX が接続されていない場合、DevContainer の起動はエラーで止まる。
 - unregister → import → VHDX の接続の後も、`/workspaces/.devcontainer-state` の内容が残っている。
+- `/workspaces/.vivarium/env` に書いた環境変数が、ログインシェルで設定される。`remoteEnv` で渡した変数が、DevContainer の中で設定される。unregister → import → VHDX の接続の後も同様である。
 - SBOM（SPDX JSON）が生成されている。成果物の SHA-256 が一致する。
 
 ## 8. 未決事項

@@ -17,6 +17,7 @@ Written for: vivarium の WSL ディストリビューションを、ワーク�
 - **`wsl --unregister vivarium` を実行すると、`/workspaces`（ステート用ディレクトリを含む）もすべて消えます。** 更新の前には、必ず 4 章のバックアップを取ってください。
 - コンテナ、イメージ、Docker のボリューム（`/var/lib/docker`）も、unregister で失われます。
 - ステート用ディレクトリ `/workspaces/.devcontainer-state`（DevContainer の中では `/devcontainer-state`）には、AWS CLI の SSO キャッシュや Claude Code の認証情報が保存されることがあります。これらはバックアップファイルにも含まれます。`gh auth login` の結果は保存されません。
+- 環境変数のファイル `/workspaces/.vivarium/env`（3.4、任意）に書いたトークンは、暗号化されずに保存され、バックアップファイルにも含まれます。
 
 ## 1. 用語
 
@@ -158,7 +159,68 @@ export DEVCONTAINER_STATE_TYPE=bind
 
 VSCode がこの環境変数を読むかは、要実機確認です。読まない場合は、名前付きボリューム `devcontainer-state` が使われます。その場合、データは `/var/lib/docker` に置かれ、4 章のバックアップには含まれず、更新で消えます。
 
-### 3.4 終了
+### 3.4 環境変数の設定（トークンなど）
+
+GitHub のトークンなど、自分で決めた環境変数を `/workspaces/.vivarium/env` に書いておくと、ログインシェルの起動時に読み込まれます。ファイルは `/workspaces` と一緒に、4 章のバックアップと 5 章の復元の対象になります。ファイルが無ければ、何も起きません。
+
+> 注意: トークンは暗号化されずに保存されます。権限と有効期限を必要最小限にしたトークンを使ってください。ステート用ディレクトリ（`/workspaces/.devcontainer-state`）やリポジトリの中には置かないでください。ステート用ディレクトリは、マウントしたすべての DevContainer から読めます。
+
+1. 初回だけ、ファイルを作成します。
+
+   ```bash
+   mkdir -m 0700 /workspaces/.vivarium && install -m 0600 /dev/null /workspaces/.vivarium/env
+   stat -c '%U %a %n' /workspaces/.vivarium /workspaces/.vivarium/env   # vivarium 700 と vivarium 600 であること
+   ```
+
+2. VSCode で開いて編集します。シェルの履歴に残るため、`echo` などのコマンドにトークンを直接書かないでください。
+
+   ```bash
+   code /workspaces/.vivarium/env
+   ```
+
+   ```text
+   # 1 行に 1 つ、名前=値 の形で書く
+   GH_TOKEN_MY_REPO=<トークン>
+   ```
+
+3. 反映します。VSCode の WSL と DevContainer の画面をすべて閉じ、ディストリビューションを起動し直します。
+
+   ```powershell
+   wsl --terminate vivarium
+   wsl -d vivarium
+   ```
+
+4. 値を表示せずに、設定されたことを確認します。
+
+   ```bash
+   [ -n "$GH_TOKEN_MY_REPO" ] && echo ok   # ok と表示されること
+   ```
+
+**書き方**
+
+- `#` で始まる行と空行は無視されます。値の後ろに書いた `#` は、コメントにならず値に含まれます。
+- 名前に使えるのは、英数字と `_` です（先頭に数字は使えません）。行頭の `export ` は、あっても構いません。
+- 値は書いたとおりに設定されます。`$HOME` や `$(...)` は展開されません。そのため、`PATH=$PATH:...` のような追記には使えません（コマンドが見つからなくなります）。
+- 行の前後の空白は取り除かれます。値を `"` または `'` で囲むと、その引用符だけが外れます。
+- 同じ名前の環境変数がすでにある場合は、このファイルの値で上書きします。
+- 形式が正しくない行は読み飛ばし、行番号だけを警告に表示します。
+
+**DevContainer で使う**
+
+読み込んだ環境変数は、DevContainer には自動では渡りません。渡すものを、リポジトリの `devcontainer.json` に書きます。
+
+```jsonc
+"remoteEnv": {
+  "GH_TOKEN": "${localEnv:GH_TOKEN_MY_REPO}"
+}
+```
+
+- トークンは、リポジトリごとに名前を分けることを勧めます。`GH_TOKEN` という名前のままファイルに書くと、WSL 内の `gh` など、その名前を読むすべてのツールに使われます。
+- `containerEnv` ではなく `remoteEnv` を使ってください。`containerEnv` の値はコンテナの設定に保存され、`docker inspect` で見えます。
+
+> 補足: `wsl -d vivarium -- <コマンド>` や systemd のサービスは、ログインシェルを通らないため、このファイルを読みません。コマンドを直接実行する場合は、`wsl -d vivarium -- bash -lc '<コマンド>'` とします。
+
+### 3.5 終了
 
 ```powershell
 wsl --shutdown
@@ -177,7 +239,7 @@ ls -lh /mnt/c/vivarium/backup/
 ```
 
 - `--numeric-owner` と `-p` で、所有者（1000:1000）と権限（`/workspaces/.devcontainer-state` の 0700）を保ちます。
-- このファイルにはステート用ディレクトリの認証情報が含まれます。共有フォルダやクラウド同期のフォルダには置かないでください。
+- このファイルには、ステート用ディレクトリの認証情報と、`/workspaces/.vivarium/env` のトークンが含まれます。共有フォルダやクラウド同期のフォルダには置かないでください。
 - リポジトリの変更は、こまめに push しておくのが最も確実です。
 
 ## 5. 更新
@@ -275,6 +337,7 @@ stat -c '%U:%G %a' /workspaces/.devcontainer-state   # vivarium:vivarium 700 で
 | DevContainer の起動が、マウント元が無い（`bind source path does not exist` など）というエラーで失敗する | ステート用ディレクトリを作っていない。2.4 の手順で作成する |
 | コンテナで `/devcontainer-state` に書けない | ホスト側の `/workspaces/.devcontainer-state` の所有者か権限が違う。2.4 で確認し、`sudo chown vivarium:vivarium` と `chmod 0700` で直す |
 | 更新後にリポジトリや設定が無い | unregister でデータが消えた。5 章の手順 5 で復元する |
+| 環境変数のファイルに書いた値が設定されない | ログイン時に `/workspaces/.vivarium/env: line N is not NAME=value; skipped` と表示される場合は、N 行目を `名前=値` の形に直す（3.4）。表示されない場合は、ファイルの場所と名前を確認し、3.4 の手順 3 で起動し直す |
 | 起動後に `docker` が動かない | `sudo systemctl start docker` を実行する |
 ## 8. 関連
 
