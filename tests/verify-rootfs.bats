@@ -182,6 +182,21 @@ teardown() {
   [[ "$output" == *"DEVCONTAINER_STATE_TYPE is not set"* ]]
 }
 
+@test "check_user_env_profile accepts the generated script and refuses a missing or different one" {
+  run bash -c "source '${VERIFY_SH}'; check_user_env_profile '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"missing"* ]]
+
+  bash -c "source '${BATS_TEST_DIRNAME}/../scripts/configure-state.sh'; write_user_env_profile '${ROOTFS}'"
+  run bash -c "source '${VERIFY_SH}'; check_user_env_profile '${ROOTFS}'"
+  [ "$status" -eq 0 ]
+
+  sed -i 's|^_vivarium_env_file=.*|_vivarium_env_file=/home/vivarium/env|' "${ROOTFS}/etc/profile.d/vivarium-user-env.sh"
+  run bash -c "source '${VERIFY_SH}'; check_user_env_profile '${ROOTFS}'"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"does not read"* ]]
+}
+
 @test "check_git_wrapper requires the wrapper with mode 0755" {
   mkdir -p "${ROOTFS}/usr/local/bin"
   printf '#!/usr/bin/env bash\nGCM=git-credential-manager.exe\n' > "${ROOTFS}/usr/local/bin/git-credential-wingcm"
