@@ -32,7 +32,6 @@ CLAUDE_INSTALLER="${TMP_DIR}/claude-install.sh"
 curl -fsSL https://claude.ai/install.sh --output "${CLAUDE_INSTALLER}"
 runuser -u "${TARGET_USER}" -- bash "${CLAUDE_INSTALLER}"
 rm -rf "${TARGET_USER_HOME}/.claude"
-cp ./claudecode-store.sh "${ENTRYPOINT_DROPIN_DIR}"
 echo "Done!"
 echo "----------"
 

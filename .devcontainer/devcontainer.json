@@ -11,7 +11,9 @@
     "./features/build-tools": {}
   },
   "remoteEnv": {
-    "GH_TOKEN": "${localEnv:GH_TOKEN_VIVARIUM_WSL_OS}"
+    "GH_TOKEN": "${localEnv:GH_TOKEN_VIVARIUM_WSL_OS}",
+    "PATH": "/home/vscode/.venvs/agent/bin:/home/vscode/.local/bin:${containerEnv:PATH}",
+    "CLAUDE_CONFIG_DIR": "/devcontainer-state/claude"
   },
   "customizations": {
     "vscode": {
